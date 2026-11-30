@@ -46,7 +46,7 @@ export function DailyClient() {
   const [commentText, setCommentText] = useState("");
   const [commentSaving, setCommentSaving] = useState(false);
   const [movingId,setMovingId]=useState<string|null>(null);
-  const stages=[{key:"aberta",label:"TO DO"},{key:"em_andamento",label:"DOING"},{key:"concluida",label:"DONE"}] as const;
+  const stages=[{key:"aberta",label:"A fazer"},{key:"em_andamento",label:"Em andamento"},{key:"concluida",label:"Concluído"}] as const;
   function dateLabel(value:string|null){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(value||"");return m?m[3]+"/"+m[2]+"/"+m[1]:value?"Data inválida":"Sem prazo";}
   function overdue(t:DailyTask){if(t.status==="concluida")return false;const date=/^(\d{4}-\d{2}-\d{2})/.exec(t.dueDate||"")?.[1];if(!date)return false;const now=new Date();return date<[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-")}
   async function moveFromDaily(t:DailyTask,next:DailyTask["status"]){
