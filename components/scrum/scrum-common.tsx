@@ -9,6 +9,7 @@ export type Sprint={id:string;name:string;goal:string;status:"planned"|"active"|
 export type Story={id:string;actual_end_date?:string|null;feature_id?:string|null;sort_order?:number;has_history?:boolean;project_id:string;sprint_id:string|null;title:string;description:string;acceptance_criteria:string;priority:string;responsible:string|null;workflow_stage:string;start_date:string|null;due_date:string|null;duration_days:number|null;story_points:number|null;blocked:boolean;blocker_reason:string;created_at:string;updated_at:string};
 export type BacklogItem={id:string;responsible?:string|null;actual_end_date?:string|null;project_id:string;organization_id:string;item_type:"epic"|"feature"|"task";title:string;description:string;state:string;parent_id:string|null;story_id:string|null;sort_order:number;created_at:string};
 export type ProjectMember={email:string;name:string};
+export type StoryEvent={story_id:string;event_type:string;from_stage:string|null;to_stage:string|null;from_sprint:string|null;to_sprint:string|null;created_at:string};
 export type Comment={id:string;story_id:string;author_email:string|null;content:string;created_at:string};
 export const stages=[["new","NEW"],["ready","READY"],["active","ACTIVE"],["resolved","RESOLVED"],["closed","CLOSED"],["review","REVIEW"],["rejected","REJECT"]] as const;
 export const transitions:Record<string,string[]>={new:["ready"],ready:["active","review"],review:["ready"],active:["resolved"],resolved:["closed","rejected"],rejected:["ready"],closed:[],rework:["ready"]};
@@ -22,12 +23,12 @@ export async function apiPost(path:string,body:Record<string,unknown>){const res
 export function useScrumData(){
  const [projects,setProjects]=useState<Project[]>([]);const [projectId,setProjectId]=useState("");
  const [sprints,setSprints]=useState<Sprint[]>([]);const [sprintId,setSprintId]=useState("");
- const [stories,setStories]=useState<Story[]>([]);const [comments,setComments]=useState<Comment[]>([]);
+ const [stories,setStories]=useState<Story[]>([]);const [comments,setComments]=useState<Comment[]>([]);const [events,setEvents]=useState<StoryEvent[]>([]);const [eventsComplete,setEventsComplete]=useState(false);
  const setStoryStage=useCallback((id:string,stage:string)=>setStories(prev=>prev.map(story=>story.id===id?{...story,workflow_stage:stage}:story)),[]);
  const patchStory=useCallback((id:string,patch:Partial<Story>)=>setStories(prev=>prev.map(story=>story.id===id?{...story,...patch}:story)),[]);
  const [loading,setLoading]=useState(true);const [error,setError]=useState("");
  useEffect(()=>{let alive=true;void apiGet("/api/scrum").then((data:Project[])=>{if(alive){setProjects(data);setProjectId(old=>old||data[0]?.id||"")}}).catch(e=>{if(alive){setError(e.message);setLoading(false)}});return()=>{alive=false}},[]);
- const refresh=useCallback(async()=>{if(!projectId){setSprints([]);setStories([]);setComments([]);setSprintId("");setLoading(false);return}setLoading(true);setError("");
+ const refresh=useCallback(async()=>{if(!projectId){setSprints([]);setStories([]);setComments([]);setEvents([]);setEventsComplete(false);setSprintId("");setLoading(false);return}setLoading(true);setError("");
   const [sprintResult,storyResult]=await Promise.allSettled([
     apiGet("/api/scrum?projectId="+encodeURIComponent(projectId)),
     apiGet("/api/scrum/stories?projectId="+encodeURIComponent(projectId))
@@ -41,9 +42,9 @@ export function useScrumData(){
   }
   if(storyResult.status==="fulfilled"){
     setStories(Array.isArray(storyResult.value?.stories)?storyResult.value.stories:[]);
-    setComments(Array.isArray(storyResult.value?.comments)?storyResult.value.comments:[]);
+    setComments(Array.isArray(storyResult.value?.comments)?storyResult.value.comments:[]);setEvents(Array.isArray(storyResult.value?.events)?storyResult.value.events:[]);setEventsComplete(storyResult.value?.eventsComplete===true);
   }else{
-    setStories([]);setComments([]);
+    setStories([]);setComments([]);setEvents([]);setEventsComplete(false);
   }
   const issues=[
     sprintResult.status==="rejected"?"Sprints: "+(sprintResult.reason instanceof Error?sprintResult.reason.message:"consulta indisponível"):null,
@@ -53,7 +54,7 @@ export function useScrumData(){
   setLoading(false);
  },[projectId]);
  useEffect(()=>{void refresh()},[refresh]);
- return {projects,projectId,setProjectId,sprints,sprintId,setSprintId,stories,comments,setStoryStage,patchStory,loading,error,setError,refresh};
+ return {projects,projectId,setProjectId,sprints,sprintId,setSprintId,stories,comments,events,eventsComplete,setStoryStage,patchStory,loading,error,setError,refresh};
 }
 export function ScrumNav({active}:{active:"overview"|"backlog"|"board"}) {
  return <div className="flex flex-wrap gap-2">
