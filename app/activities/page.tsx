@@ -5,7 +5,7 @@ import { AgileWorkspaceNav } from "@/components/scrum/agile-workspace-nav";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getClientAuthEmail, getClientAuthHeaders } from "@/lib/client-auth";
-import { PageIntro, SectionLabel, StatusPill, SurfaceCard } from "@/components/ui/workspace-primitives";
+import { PageIntro, SectionLabel, SurfaceCard } from "@/components/ui/workspace-primitives";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useCentralPilotReadOnly } from "@/lib/use-central-pilot-read-only";
 import { useKairosPanel } from "@/components/kairos/kairos-context";
@@ -154,10 +154,7 @@ export default function ActivitiesPage() {
   const [reusableLabelName, setReusableLabelName] = useState("");
 
 
-  const selectedProject = useMemo(
-    () => projects.find((project) => project.id === activeProjectId) ?? null,
-    [projects, activeProjectId],
-  );
+
 
   async function loadProjects() {
     const response = await fetch("/api/projects", { headers: getClientAuthHeaders() });
