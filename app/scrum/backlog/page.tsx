@@ -175,8 +175,8 @@ export default function BacklogPage(){
    {(error||data.error)&&<p role="alert" className="mt-3 text-sm text-(--danger)">{error||data.error}</p>}
   </SurfaceCard>
   <SurfaceCard>
-   <div className="overflow-x-auto"><table className="w-full min-w-[680px] border-collapse text-sm">
-    <thead><tr className="border-b border-(--border) text-left text-xs text-(--text-secondary)"><th className="p-2 w-16">Ordem</th><th className="p-2 w-36">Work Item Type</th><th className="p-2">Title</th><th className="p-2 w-44">Responsável</th><th className="p-2 w-28">Status</th><th className="p-2 w-32">Ações</th></tr></thead>
+   <div className="overflow-x-auto"><table className="w-full min-w-[850px] border-collapse text-sm commander-backlog-table">
+    <thead><tr className="border-b border-(--border) text-left text-xs text-(--text-secondary)"><th className="p-2 w-16">Ordem</th><th className="p-2 w-36">Tipo</th><th className="p-2">Título</th><th className="p-2 w-44">Responsável</th><th className="p-2 w-28">Status</th><th className="p-2 w-40">Ações</th></tr></thead>
     <tbody>{visible.map(r=><tr key={r.type+":"+r.id} className="border-b border-(--border) hover:bg-(--bg-muted)">
      <td className="p-2 text-xs text-(--text-secondary)">{r.number}</td>
      <td className="p-2 text-xs font-medium"><span className="inline-flex items-center gap-1.5"><WorkItemIcon type={r.type}/>{types[r.type]}</span></td>
@@ -186,7 +186,7 @@ export default function BacklogPage(){
       {(r.type==="epic"||r.type==="feature"||r.type==="story")&&<IconActionButton icon="plus" tone="success" label={"Adicionar item subordinado a "+r.title} onClick={()=>open(null,r.type==="epic"?"feature":r.type==="feature"?"story":"task",false,r.type==="epic"?{parentId:r.id}:r.type==="feature"?{featureId:r.id}:{storyId:r.id})}/>}
      </div></td>
      <td className="p-2 text-xs"><div className="flex items-center gap-2">{(r.story?.responsible||r.item?.responsible)?<span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-sky-100 text-[11px] font-semibold text-sky-800">{memberName(r.story?.responsible||r.item?.responsible).slice(0,1).toUpperCase()}</span>:null}<span className="truncate" title={memberName(r.story?.responsible||r.item?.responsible)}>{memberName(r.story?.responsible||r.item?.responsible)}</span></div></td>
-     <td className="p-2 text-xs">{r.state.toUpperCase()}</td>
+     <td className="p-2 text-xs"><span className={"rounded-full px-2 py-1 text-xs "+(r.state==="closed"||r.state==="done"?"bg-(--success-soft) text-(--success)":r.state==="rejected"?"bg-(--danger-soft) text-(--danger)":r.state==="active"||r.state==="doing"?"bg-(--warning-soft) text-(--warning)":"bg-(--bg-muted) text-(--text-secondary)")}>{r.state.toUpperCase()}</span></td>
      <td className="p-2"><div className="cs-record-actions" role="group" aria-label={"Ações do item "+r.title}>
       <IconActionButton icon="eye" label={"Visualizar "+r.title} tone="neutral" onClick={()=>open(r,r.type,true)}/>
       <IconActionButton icon="pencil" label={"Editar "+r.title} tone="edit" onClick={()=>open(r,r.type)}/>
