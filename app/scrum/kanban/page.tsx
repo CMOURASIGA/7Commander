@@ -165,14 +165,14 @@ export default function ScrumKanbanPage(){
        </article>)}</div>
       </div>)}
      </div>:<div className="overflow-x-auto">
-     <div className="grid gap-1.5" style={{gridTemplateColumns:"repeat("+Math.max(columns.length,1)+", minmax(135px, 1fr))",minWidth:columns.length>5?"980px":"auto"}}>
-      {columns.map(([key,label])=><section key={key} className="min-w-0 rounded-lg border border-(--border) bg-(--bg-muted) p-1.5">
-       <div className="flex items-center justify-between gap-1 px-1 py-1"><h3 className="truncate text-[11px] font-bold">{label}</h3><span className="workspace-pill">{filtered.filter(s=>s.workflow_stage===key).length}</span></div>
+     <div className="grid gap-1.5" style={{gridTemplateColumns:"repeat("+Math.max(columns.length,1)+", minmax(210px, 1fr))",minWidth:Math.max(columns.length,1)*210+"px"}}>
+      {columns.map(([key,label])=><section key={key} className="min-w-0 rounded-lg border border-(--border) bg-(--bg-muted) p-2">
+       <div className="flex items-center justify-between gap-1 px-1 py-1"><h3 className="truncate text-xs font-semibold">{label}</h3><span className="workspace-pill">{filtered.filter(s=>s.workflow_stage===key).length}</span></div>
        <div className="mt-1 space-y-1.5">{filtered.filter(s=>s.workflow_stage===key).map(s=><article key={s.id} className="rounded-lg border border-(--border) bg-(--bg-surface) p-2">
-        <p className="line-clamp-2 text-[11px] font-semibold leading-4" title={s.title}>{s.title}</p>
-        <p className="mt-1 truncate text-[10px] text-(--text-secondary)" title={s.responsible||""}>{s.responsible||"Sem responsável"}</p>
-        <p className="mt-1 text-[10px] text-(--text-secondary)">{dateBR(s.due_date)} · {s.story_points??"–"} pt</p>
-        {s.blocked&&<span className="text-[10px] font-semibold text-(--danger)">Bloqueada</span>}
+        <p className="line-clamp-3 text-sm font-medium leading-5" title={s.title}>{s.title}</p>
+        <p className="mt-1 truncate text-xs text-(--text-secondary)" title={s.responsible||""}>{s.responsible||"Sem responsável"}</p>
+        <p className="mt-1 text-xs text-(--text-secondary)">{dateBR(s.due_date)} · {s.story_points??"–"} pt</p>
+        {s.blocked&&<span className="text-xs font-semibold text-(--danger)">Bloqueada</span>}
         <div className="cs-record-actions mt-2" role="group" aria-label={"Ações da US "+s.title}>
          <IconActionButton icon="eye" label={"Visualizar "+s.title} tone="neutral" onClick={()=>view(s)}/>
          <IconActionButton icon="pencil" label={"Editar "+s.title} tone="edit" disabled={closed} onClick={()=>view(s,true)}/>
