@@ -19,7 +19,7 @@ export function Header({ onToggleMobileNav, mobileNavOpen }: HeaderProps) {
   const router=useRouter();
   const email = auth.user?.email ?? null;
   const authenticated = Boolean(auth.user);
-  const pageTitle = PAGE_TITLES[pathname] ?? "Workspace";
+  const pageTitle = PAGE_TITLES[pathname] ?? (/^\/projects\/[^/]+\/meetings$/.test(pathname) ? "Reuniões do projeto" : "Workspace");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [companies,setCompanies] = useState<Array<{id:string;name:string}>>([]);
   const [activeCompany,setActiveCompany] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export function Header({ onToggleMobileNav, mobileNavOpen }: HeaderProps) {
       <div className="flex min-w-0 items-center gap-3">
         {pathname!=="/"&&pathname!=="/login"&&<button type="button" aria-label="Voltar para tela anterior" title="Voltar" onClick={()=>{if(window.history.length>1)router.back();else router.push("/");}} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--border) text-(--text-primary) hover:bg-(--bg-muted)"><ActionIcon name="arrow-left" width={18} height={18}/></button>}
         <button type="button" onClick={onToggleMobileNav} aria-label={mobileNavOpen ? "Fechar menu" : "Abrir menu"} aria-expanded={mobileNavOpen} className="mobile-nav-toggle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className="h-5 w-5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg></button>
-        <div className="min-w-0"><p className="truncate text-[10px] font-black uppercase tracking-[0.2em] text-(--accent)">Workspace ativo</p><h1 className="truncate text-base font-semibold text-(--text-primary)">{pageTitle}</h1></div>
+        <div className="min-w-0"><p className="truncate text-xs font-medium tracking-wide text-(--accent)">Workspace ativo</p><h1 className="truncate text-base font-semibold text-(--text-primary)">{pageTitle}</h1></div>
       </div>
       <div className="flex items-center gap-2 md:gap-3">
         {authenticated && companies.length > 0 && <Link href="/organizations" title="Consultar empresas vinculadas" className="hidden max-w-48 truncate rounded-lg border border-(--border) px-3 py-2 text-xs font-medium text-(--text-primary) lg:inline-flex">{activeCompany ?? (companies.length===1 ? companies[0].name : `${companies.length} empresas`)}</Link>}
