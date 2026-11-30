@@ -26,7 +26,7 @@ test('revocation immediately removes local RLS membership and requires safe prov
  assert.match(runtime,/int01_sync_central_membership/);
  assert.match(runtime,/ACCESS_NOT_GRANTED/);
  const broker=read('app/api/auth/central-exchange/route.ts');
- assert.match(broker,/currentDecision\.roleCodes\.includes\("VIEWER"\)/);
+ assert.match(broker,/currentDecision\.roleCodes\.some\(r => \["VIEWER","MEMBER","ADMIN"\]\.includes\(r\)\)/);
  assert.match(broker,/int01_sync_central_membership/);
  assert.match(broker,/reactivated\.data!==true/);
 });
