@@ -29,3 +29,17 @@ export function managementStatus(info:{incomplete:boolean;total:number;delayed:n
  if(info.undated)return "Avaliação incompleta";
  return "Em dia";
 }
+
+export type HealthTask={status:string;dueDate?:string|null;responsible?:string|null};
+export function projectHealthSnapshot(tasks:HealthTask[],risks:HealthRisk[],today:string,incomplete=false){
+ const open=tasks.filter(t=>!["concluida","done"].includes(t.status));
+ const activeRisks=risks.filter(r=>["aberto","em_mitigacao"].includes(r.status));
+ const due=(t:HealthTask)=>/^\d{4}-\d{2}-\d{2}/.test(t.dueDate||"")?t.dueDate!.slice(0,10):null;
+ const delayed=open.filter(t=>{const d=due(t);return d!==null&&d<today}).length;
+ const soon=open.filter(t=>{const d=due(t);return d!==null&&d>=today&&Date.parse(d+"T12:00:00Z")-Date.parse(today+"T12:00:00Z")<=604800000}).length;
+ const undated=open.filter(t=>!due(t)).length,unassigned=open.filter(t=>!t.responsible?.trim()).length;
+ const total=tasks.length,completed=total-open.length;
+ return {version:1,referenceDate:today,classification:managementStatus({incomplete,total,delayed,soon,risks,unassigned,undated}),incomplete,total,completed,delayed,soon,undated,unassigned,criticalRisks:activeRisks.filter(r=>riskSeverity(r)==="Crítico").length,highRisks:activeRisks.filter(r=>riskSeverity(r)==="Alto").length,openRisks:activeRisks.length,progress:incomplete||!total?null:Math.round(completed*100/total)};
+}
+export type ProjectHealthSnapshot=ReturnType<typeof projectHealthSnapshot>;
+export function healthReferenceDate(now=new Date()){return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(now)}
