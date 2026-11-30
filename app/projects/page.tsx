@@ -793,11 +793,38 @@ export default function ProjectsPage() {
   }, [activeProjectId, activeTab]);
 
   const matches=(value:string)=>value.toLocaleLowerCase().includes(recordQuery.toLocaleLowerCase());
+  const [riskPreview,setRiskPreview]=useState<string|null>(null);
+  const [decisionPreview,setDecisionPreview]=useState<string|null>(null);
   const visibleRisks=risks.filter(r=>matches(r.title+" "+r.owner+" "+r.mitigation)&&(!recordFilter||riskSeverity(r)===recordFilter)&&(!riskOwnerFilter||r.owner===riskOwnerFilter));
   const visibleDecisions=decisions.filter(d=>matches(d.title+" "+d.context+" "+d.reason)&&(!recordFilter||d.status===recordFilter));
   const visibleDocuments=knowledgeItems.filter(d=>matches(d.title+" "+d.category+" "+d.source)&&(!recordFilter||d.category===recordFilter));
   return (
     <section className="space-y-3">
+      {riskPreview&&activeTab==="risks"&&risks.filter(r=>r.id===riskPreview).map(r=><div key={r.id} className="fixed inset-0 z-50"><button aria-label="Fechar consulta" className="absolute inset-0 bg-black/40" onClick={()=>setRiskPreview(null)}/><aside role="dialog" aria-modal="true" aria-label="Consultar risco" className="relative ml-auto h-dvh w-full max-w-2xl overflow-y-auto bg-(--bg-surface) p-5 shadow-xl"><div className="flex justify-between gap-2"><h2 className="text-lg font-medium">{r.title}</h2><button className="workspace-button-secondary" onClick={()=>setRiskPreview(null)}>Fechar</button></div><p className="mt-3 text-sm">{riskSeverity(r)} · {r.owner||"Sem responsável"} · {r.status}</p><h3 className="mt-4 font-medium">Mitigação</h3><MarkdownContent content={r.mitigation||"Não definida"}/><p className="mt-3 text-xs">{r.decisionId?"Decisão vinculada. ":""}{r.taskId?"Atividade vinculada.":""}</p></aside></div>)}
+      {decisionPreview&&activeTab==="decisions"&&decisions.filter(d=>d.id===decisionPreview).map(decision=><div key={decision.id} className="fixed inset-0 z-50"><button aria-label="Fechar consulta" className="absolute inset-0 bg-black/40" onClick={()=>setDecisionPreview(null)}/><aside role="dialog" aria-modal="true" aria-label="Consultar decisão" className="relative ml-auto h-dvh w-full max-w-2xl space-y-4 overflow-y-auto bg-(--bg-surface) p-5 shadow-xl"><div className="flex justify-between gap-2"><h2 className="text-lg font-medium">{decision.title}</h2><button className="workspace-button-secondary" onClick={()=>setDecisionPreview(null)}>Fechar</button></div><p className="text-xs">{STATUS_LABELS[decision.status]} · {new Date(decision.createdAt).toLocaleString("pt-BR")}</p><details open className="mt-2">
+                <summary className="cursor-pointer text-sm font-medium text-(--accent)">Ver detalhes da decisão</summary>
+                <div className="mt-3 space-y-4 text-sm">
+                  <section><h4 className="mb-1 font-semibold">Contexto</h4><MarkdownContent content={decision.context||"Não informado."}/></section>
+                  <section><h4 className="mb-1 font-semibold">Motivo e justificativa</h4><MarkdownContent content={normalizeDecisionText(decision.reason||"Não informado.").display}/>{normalizeDecisionText(decision.reason||"").hasEmbeddedReport&&<details className="mt-3 rounded-lg border border-(--border) p-3"><summary className="cursor-pointer text-xs text-(--accent)">Ver relatório de origem integral, preservado para auditoria</summary><MarkdownContent className="mt-3" content={decision.reason}/></details>}</section>
+                  <section><h4 className="mb-1 font-semibold">Impacto esperado</h4><MarkdownContent content={decision.impact||"Não informado."}/></section>
+                  {(decision.conversationId||decision.artifactId)&&<p className="text-xs text-(--text-secondary)">Origem: {decision.conversationId?"Conversa vinculada":""}{decision.conversationId&&decision.artifactId?" · ":""}{decision.artifactId?"Documento vinculado":""}</p>}
+                </div>
+              </details>
+              <div className="mt-2">
+                <IconActionButton icon="history" tone="neutral" label={"Consultar histórico de "+decision.title}
+                   disabled={historyLoadingId===decision.id} onClick={()=>void loadDecisionHistory(decision.id)}/>
+                {decisionHistoryById[decision.id]?.length ? (
+                  <div className="mt-2 space-y-1 rounded-lg border border-(--border) bg-(--bg-muted) p-2 text-[13px] text-(--text-secondary)">
+                    {decisionHistoryById[decision.id].map((item) => (
+                      <p key={item.id}>
+                        {new Date(item.createdAt).toLocaleString("pt-BR")} | {item.previousStatus ?? "inicio"} -&gt; {item.newStatus} | {item.source}
+                        {item.note ? ` | ${item.note}` : ""}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </aside></div>)}
       <PageIntro
         eyebrow="Commander"
         title="Projetos"
@@ -922,11 +949,7 @@ export default function ProjectsPage() {
             ) : visibleRisks.length === 0 ? (
               <p className="text-xs text-(--text-secondary)">Nenhum risco registrado para este projeto.</p>
             ) : (
-              visibleRisks.map((risk) => (
-                <article key={risk.id} className="rounded-lg border border-(--border) bg-white p-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1"><span className={"mr-2 inline-block rounded-full px-2 py-1 text-xs "+(riskSeverity(risk)==="Crítico"?"bg-(--danger-soft) text-(--danger)":riskSeverity(risk)==="Alto"?"bg-(--warning-soft) text-(--warning)":"bg-(--bg-muted)")}>{riskSeverity(risk)}</span><span className="text-sm font-medium">{risk.title}</span><p className="mt-1 text-xs text-(--text-secondary)">{risk.owner||"Sem responsável"} · Impacto {risk.impact||"–"} · Probabilidade {risk.probability||"–"}</p></div>
-                    <div className="cs-record-actions" role="group" aria-label={"Ações do risco "+risk.title}>
+              <div className="overflow-x-auto"><table className="w-full min-w-[850px] text-left text-sm"><thead className="border-b border-(--border) text-xs text-(--text-secondary)"><tr>{["Risco","Criticidade","Responsável","Impacto / probabilidade","Situação e ações"].map(h=><th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead><tbody className="divide-y divide-(--border)">{visibleRisks.map(risk=><tr key={risk.id}><td className="p-2"><button className="text-left font-medium hover:underline" onClick={()=>setRiskPreview(risk.id)}>{risk.title}</button></td><td className="p-2"><span className={"rounded-full px-2 py-1 text-xs "+(riskSeverity(risk)==="Crítico"?"bg-(--danger-soft) text-(--danger)":riskSeverity(risk)==="Alto"?"bg-(--warning-soft) text-(--warning)":"bg-(--bg-muted)")}>{riskSeverity(risk)}</span></td><td className="p-2">{risk.owner||"Sem responsável"}</td><td className="p-2 text-xs">{risk.impact||"–"} / {risk.probability||"–"}</td><td className="p-2"><div className="cs-record-actions" role="group" aria-label={"Ações do risco "+risk.title}>
                       {(!readOnly || localReadOnly)&&<IconActionButton icon="pencil" tone="edit" label={"Editar risco "+risk.title} disabled={documentWriteBlocked} onClick={()=>{setEditingRiskId(risk.id);setRiskForm({title:risk.title,impact:risk.impact,probability:risk.probability,mitigation:risk.mitigation,owner:risk.owner,status:risk.status,decisionId:risk.decisionId||"",taskId:risk.taskId||""});setRiskDrawerOpen(true);}}/>}
                       <label className="sr-only" htmlFor={"risk-status-"+risk.id}>Status do risco {risk.title}</label>
                       <select id={"risk-status-"+risk.id} aria-label={"Alterar status do risco "+risk.title}
@@ -940,13 +963,7 @@ export default function ProjectsPage() {
                         <option value="mitigado">Mitigado</option>
                         <option value="encerrado">Encerrado</option>
                       </select>
-                    </div>
-                  </div>
-
-                  <details className="mt-2"><summary className="cursor-pointer text-xs font-medium text-(--accent)">Ver mitigação</summary><MarkdownContent className="mt-2" content={risk.mitigation||"Não definida"}/></details>
-                  {(risk.decisionId||risk.taskId)&&<p className="mt-1 text-xs text-(--text-secondary)">Vínculos: {risk.decisionId?"decisão":""}{risk.decisionId&&risk.taskId?" e ":""}{risk.taskId?"atividade":""}</p>}
-                </article>
-              ))
+                    </div></td></tr>)}</tbody></table></div>
             )}
           </div>
         </ProjectRoutine>
@@ -1089,19 +1106,10 @@ export default function ProjectsPage() {
             </p>
           ) : (
             <div className="space-y-2">
-              {visibleDocuments.map((item) => (
-                <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--border) bg-(--bg-surface) p-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-(--text-primary)">{item.title}</p>
-                    <p className="mt-1 text-xs text-(--text-secondary)">{item.category} · {item.source} · {new Date(item.createdAt).toLocaleString("pt-BR")}</p>
-                    <span className="mt-2 inline-flex rounded-full bg-(--success-soft) px-2 py-1 text-xs font-medium text-(--success)">Processado</span>
-                  </div>
-                  <div className="cs-record-actions" role="group" aria-label={"Ações do documento "+item.title}>
+              <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="border-b border-(--border) text-xs text-(--text-secondary)"><tr>{["Documento","Categoria","Origem","Data","Situação","Ações"].map(h=><th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead><tbody className="divide-y divide-(--border)">{visibleDocuments.map(item=><tr key={item.id}><td className="p-2"><button className="text-left font-medium hover:underline" onClick={()=>setDocumentPreviewId(item.id)}>{item.title}</button></td><td className="p-2">{item.category}</td><td className="p-2">{item.source}</td><td className="p-2 whitespace-nowrap text-xs">{new Date(item.createdAt).toLocaleDateString("pt-BR")}</td><td className="p-2"><span className="rounded-full bg-(--success-soft) px-2 py-1 text-xs text-(--success)">Processado</span></td><td className="p-2"><div className="cs-record-actions" role="group" aria-label={"Ações do documento "+item.title}>
                     <IconActionButton icon="eye" tone="neutral" label={"Visualizar conteúdo de "+item.title} onClick={()=>setDocumentPreviewId(item.id)}/>
                     <IconActionButton icon="trash" tone="danger" label={"Excluir registro "+item.title} disabled={documentWriteBlocked || deletingKnowledgeId === item.id} onClick={()=>void handleDeleteKnowledge(item)}/>
-                  </div>
-                </article>
-              ))}
+                  </div></td></tr>)}</tbody></table></div>
             </div>
           )}
         </section>
@@ -1114,7 +1122,7 @@ export default function ProjectsPage() {
             </p>
             {documentWriteBlocked ? <p className="text-xs text-(--text-secondary)">Somente leitura: informações disponíveis para consulta. A edição está desabilitada.</p> : null}
             <div className="flex justify-end">{!documentWriteBlocked&&<button type="button" className="workspace-button-secondary" onClick={()=>setEditProjectOpen(v=>!v)}>{editProjectOpen?"Voltar à consulta":"Editar projeto"}</button>}</div>
-            {!editProjectOpen&&<div className="grid gap-3 lg:grid-cols-2">{[["Nome",selectedProject.name],["Cliente",selectedProject.clientName],["Descrição",selectedProject.description],["Objetivo",selectedProject.objective],["Contexto",selectedProject.context],["Fase",selectedProject.maturity]].map(([label,value])=><div key={label} className="rounded-lg border border-(--border) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value||"Não informado"}</p></div>)}<ProjectStakeholdersEditor key={"read-"+activeProjectId} value={selectedProject.stakeholders} onChange={()=>{}} readOnly={true}/></div>}
+            {!editProjectOpen&&<div className="grid gap-3 lg:grid-cols-2">{[["Nome",selectedProject.name],["Cliente",selectedProject.clientName],["Descrição",selectedProject.description],["Objetivo",selectedProject.objective],["Contexto",selectedProject.context],["Fase",selectedProject.maturity]].map(([label,value])=><div key={label} className="rounded-lg border border-(--border) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value||"Não informado"}</p></div>)}<div className="lg:col-span-2"><ProjectStakeholdersEditor key={"read-"+activeProjectId} value={selectedProject.stakeholders} onChange={()=>{}} readOnly={true}/></div></div>}
             <fieldset disabled={documentWriteBlocked} className={editProjectOpen?"space-y-2":"hidden"}>
             <input
               value={projectForm.name}
@@ -1292,11 +1300,7 @@ export default function ProjectsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {visibleDecisions.map((decision) => (
-            <article key={decision.id} className="rounded-lg border border-(--border) bg-(--bg-surface) p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <p className="min-w-0 flex-1 text-base font-semibold text-(--text-primary)">{decision.title}</p>
-                <div className="cs-record-actions" role="group" aria-label={"Ações da decisão "+decision.title}>
+          <div className="overflow-x-auto"><table className="w-full min-w-[780px] text-left text-sm"><thead className="border-b border-(--border) text-xs text-(--text-secondary)"><tr>{["Decisão","Data","Situação e ações"].map(h=><th key={h} className="p-2 font-medium">{h}</th>)}</tr></thead><tbody className="divide-y divide-(--border)">{visibleDecisions.map(decision=><tr key={decision.id}><td className="p-2"><button className="text-left font-medium hover:underline" onClick={()=>setDecisionPreview(decision.id)}>{decision.title}</button></td><td className="p-2 whitespace-nowrap text-xs">{new Date(decision.createdAt).toLocaleDateString("pt-BR")}</td><td className="p-2"><div className="cs-record-actions" role="group" aria-label={"Ações da decisão "+decision.title}>
                   {(!readOnly || localReadOnly)&&<IconActionButton icon="pencil" tone="edit" label={"Editar decisão "+decision.title} disabled={documentWriteBlocked} onClick={()=>{setEditingDecisionId(decision.id);setDecisionForm({title:decision.title,context:decision.context,reason:decision.reason,impact:decision.impact,status:decision.status});setDecisionDrawerOpen(true);}}/>}
                   <select aria-label={"Alterar status da decisão "+decision.title}
                     value={decision.status}
@@ -1308,41 +1312,7 @@ export default function ProjectsPage() {
                       <option key={status} value={status}>{STATUS_LABELS[status]}</option>
                     ))}
                   </select>
-                </div>
-              </div>
-              <p className="mt-2 text-sm leading-6 text-(--text-secondary)">
-                {normalizeDecisionText(decision.reason || decision.context || "Sem justificativa registrada.").display.replace(/[#*`]/g,"").replace(/\s+/g," ").slice(0,220)}
-                {(decision.reason || decision.context || "").length>220?"…":""}
-              </p>
-              <div className="mt-1 text-xs text-(--text-secondary)">
-                Projeto: {projects.find(project=>project.id===decision.projectId)?.name||selectedProject?.name||"Não vinculado"}
-                {" · "}{new Date(decision.createdAt).toLocaleString("pt-BR")}
-              </div>
-              <details className="mt-2">
-                <summary className="cursor-pointer text-sm font-medium text-(--accent)">Ver detalhes da decisão</summary>
-                <div className="mt-3 space-y-4 text-sm">
-                  <section><h4 className="mb-1 font-semibold">Contexto</h4><MarkdownContent content={decision.context||"Não informado."}/></section>
-                  <section><h4 className="mb-1 font-semibold">Motivo e justificativa</h4><MarkdownContent content={normalizeDecisionText(decision.reason||"Não informado.").display}/>{normalizeDecisionText(decision.reason||"").hasEmbeddedReport&&<details className="mt-3 rounded-lg border border-(--border) p-3"><summary className="cursor-pointer text-xs text-(--accent)">Ver relatório de origem integral, preservado para auditoria</summary><MarkdownContent className="mt-3" content={decision.reason}/></details>}</section>
-                  <section><h4 className="mb-1 font-semibold">Impacto esperado</h4><MarkdownContent content={decision.impact||"Não informado."}/></section>
-                  {(decision.conversationId||decision.artifactId)&&<p className="text-xs text-(--text-secondary)">Origem: {decision.conversationId?"Conversa vinculada":""}{decision.conversationId&&decision.artifactId?" · ":""}{decision.artifactId?"Documento vinculado":""}</p>}
-                </div>
-              </details>
-              <div className="mt-2">
-                <IconActionButton icon="history" tone="neutral" label={"Consultar histórico de "+decision.title}
-                   disabled={historyLoadingId===decision.id} onClick={()=>void loadDecisionHistory(decision.id)}/>
-                {decisionHistoryById[decision.id]?.length ? (
-                  <div className="mt-2 space-y-1 rounded-lg border border-(--border) bg-(--bg-muted) p-2 text-[13px] text-(--text-secondary)">
-                    {decisionHistoryById[decision.id].map((item) => (
-                      <p key={item.id}>
-                        {new Date(item.createdAt).toLocaleString("pt-BR")} | {item.previousStatus ?? "inicio"} -&gt; {item.newStatus} | {item.source}
-                        {item.note ? ` | ${item.note}` : ""}
-                      </p>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            </article>
-          ))}
+                </div></td></tr>)}</tbody></table></div>
         </div>
       )}
        </ProjectRoutine>
