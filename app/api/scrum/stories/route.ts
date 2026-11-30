@@ -39,7 +39,7 @@ export async function GET(req:NextRequest){
   const [stories,comments,events]=await Promise.all([
     db.from("scrum_user_stories").select("*").eq("organization_id",org).eq("project_id",projectId).order("created_at",{ascending:false}).limit(500),
     db.from("scrum_story_comments").select("id,story_id,author_email,content,created_at").eq("organization_id",org).eq("project_id",projectId).order("created_at",{ascending:true}).limit(1000),
-    db.from("scrum_story_events").select("story_id,event_type,from_sprint,to_sprint").eq("organization_id",org).eq("project_id",projectId).limit(2000)
+    db.from("scrum_story_events").select("story_id,event_type,from_sprint,to_sprint,from_stage,to_stage,created_at",{count:"exact"}).eq("organization_id",org).eq("project_id",projectId).limit(2000)
   ]);
   if(stories.error||comments.error||events.error){
     const failed=stories.error?{name:"User Stories",code:stories.error.code}:comments.error?{name:"Comentários",code:comments.error.code}:{name:"Histórico",code:events.error!.code};
@@ -47,7 +47,7 @@ export async function GET(req:NextRequest){
     return fail(`Consulta de ${failed.name} indisponível (código ${failed.code||"DB_ERROR"}). Verifique as permissões RLS do usuário autenticado.`,503);
   }
   const history=new Set((events.data||[]).filter(e=>e.event_type!=="created"||e.from_sprint!==null||e.to_sprint!==null).map(e=>e.story_id));
-  return respond({data:{stories:(stories.data||[]).map(st=>({...st,has_history:history.has(st.id)})),comments:comments.data}});
+  return respond({data:{stories:(stories.data||[]).map(st=>({...st,has_history:history.has(st.id)})),comments:comments.data,events:events.data,eventsComplete:events.count===events.data?.length}});
 }
 export async function POST(req:NextRequest){
   const perfStart=performance.now();
