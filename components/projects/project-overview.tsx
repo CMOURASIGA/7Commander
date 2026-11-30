@@ -58,7 +58,7 @@ export function ProjectOverview({project,risks,decisions,documents,risksLoading,
         <p className="mt-1 text-xs text-(--text-secondary)">{item.detail}</p>
       </article>)}
     </div>
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(300px,1fr)]">
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(300px,1fr)]">
       <section className="workspace-card space-y-3 p-4" aria-label="Principais riscos">
         <div className="flex items-center justify-between gap-2"><h3 className="text-base font-semibold">Riscos prioritários</h3>
           <button className="workspace-button-secondary text-xs" onClick={()=>onOpenTab("risks")}>Ver todos</button></div>
