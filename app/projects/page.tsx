@@ -789,14 +789,13 @@ export default function ProjectsPage() {
     <section className="space-y-3">
       <PageIntro
         eyebrow="Commander"
-        title="Projetos e decisões"
-        description="Projetos concentram contexto, documentos, riscos, membros e decisões do command center operacional."
+        title="Projetos"
+        description="Acompanhe escopo, riscos, decisões e entregas dos projetos."
         aside={
           <>
             <Link href="/" className="workspace-button-secondary inline-flex items-center gap-2"><ActionIcon name="arrow-left"/> Voltar ao início</Link>
             <StatusPill tone="accent">{projects.length} projetos</StatusPill>
-            <StatusPill tone="success">{decisions.length} decisões</StatusPill>
-            <Link href="/status-report" className="workspace-button-secondary">Status Report Executivo</Link>
+            
             <button type="button" onClick={() => void loadDecisions(activeProjectId)} className="workspace-button-secondary">
               Atualizar
             </button>
@@ -804,7 +803,7 @@ export default function ProjectsPage() {
         }
       />
 
-      {selectedProject ? <section className="workspace-card sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b-2 border-(--accent) p-4" aria-label="Contexto do projeto ativo">
+      {selectedProject ? <section className="workspace-card sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 p-3" aria-label="Contexto do projeto ativo">
         <div className="min-w-0">
           <p className="text-xs font-semibold text-(--text-secondary)">Projeto ativo · {selectedProject.clientName||"Cliente não vinculado"}</p>
           <h2 className="mt-1 text-lg font-semibold text-(--text-primary)">{selectedProject.name}</h2>
@@ -822,7 +821,7 @@ export default function ProjectsPage() {
         </div> : null}
       </section> : null}
 
-      <nav aria-label="Quadros do projeto" className="workspace-card flex gap-2 overflow-x-auto p-3" role="tablist">
+      <nav aria-label="Quadros do projeto" className="workspace-card flex gap-1 overflow-x-auto px-2 py-1" role="tablist">
         {([["overview","Visão geral"],["project","Projeto"],["risks",`Riscos ${risks.length}`],["decisions",`Decisões ${decisions.length}`],["documents",`Documentos ${knowledgeItems.length}`],["members",`Equipe ${members.length}`],["meetings","Reuniões"],["activities","Atividades"]] as const).map(([key,label]) => (
           <button key={key} type="button" role="tab" aria-selected={activeTab===key}
             onClick={()=>selectTab(key)} className={activeTab===key?"shrink-0 whitespace-nowrap border-b-2 border-(--accent) px-3 py-2 text-xs font-semibold text-(--accent)":"shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-xs text-(--text-secondary) hover:text-(--accent)"}>{label}</button>
