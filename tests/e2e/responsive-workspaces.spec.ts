@@ -16,9 +16,9 @@ for(const [width,height] of sizes){
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
   await page.goto("/scrum");
   await expect(page.getByRole("main").getByRole("heading",{name:"Scrum e Sprints",exact:true})).toBeVisible();
-  await expect(page.getByText("Saúde da Sprint",{exact:true})).toBeVisible();
+  await expect(page.getByRole("main").locator("p").filter({hasText:/^Saúde da Sprint$/})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
-  await page.getByRole("button",{name:/Criar Sprint/}).first().click();
+  await page.getByRole("main").getByRole("button",{name:"+ Criar Sprint",exact:true}).click();
   const drawer=page.getByRole("dialog",{name:"Criar Sprint"});
   await expect(drawer).toBeVisible();
   const box=await drawer.boundingBox();
