@@ -14,7 +14,7 @@ import { PageIntro, SectionLabel, StatusPill } from "@/components/ui/workspace-p
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import {ActionIcon} from "@/components/ui/action-icon";
 import {ProjectStakeholdersEditor} from "@/components/projects/project-stakeholders-editor";
-import {ProjectOverview} from "@/components/projects/project-overview";
+import {ProjectOverview,riskSeverity} from "@/components/projects/project-overview";
 
 const STATUS_LABELS: Record<DecisionStatus, string> = {
   aberta: "Aberta",
@@ -163,7 +163,13 @@ export default function ProjectsPage() {
   const [activeTab,setActiveTab]=useState<ProjectTab>("overview");
   const [documentPreviewId,setDocumentPreviewId]=useState<string|null>(null);
   const [projectPickerOpen,setProjectPickerOpen]=useState(false);
+  const [recordQuery,setRecordQuery]=useState("");
+  const [recordFilter,setRecordFilter]=useState("");
+  const [riskOwnerFilter,setRiskOwnerFilter]=useState("");
+  const [editProjectOpen,setEditProjectOpen]=useState(false);
+  const [createProjectOpen,setCreateProjectOpen]=useState(false);
   const selectTab=(tab:ProjectTab)=>{
+    setRecordQuery("");setRecordFilter("");setRiskOwnerFilter("");
     setActiveTab(tab);
     const routine:Partial<Record<ProjectTab,RoutineKey>>={risks:"risks",decisions:"decisions",documents:"knowledge",members:"members"};
     setOpenRoutine(routine[tab]??null);
@@ -374,7 +380,7 @@ export default function ProjectsPage() {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || "Erro ao criar projeto.");
       setNewProjectName("");
-      setSelectedClientIdForCreate("");
+      setSelectedClientIdForCreate("");setCreateProjectOpen(false);
       setCreatingProject(false);
       void loadProjects();
     } catch {
@@ -445,6 +451,7 @@ export default function ProjectsPage() {
   }
 
   async function handleActivateProject(projectId: string) {
+    setEditProjectOpen(false);setRecordQuery("");setRecordFilter("");setRiskOwnerFilter("");
     const previousProjectId=activeProjectId;
     setActiveProjectId(projectId);
     const routines: Partial<Record<ProjectTab, RoutineKey>> = {risks:"risks",decisions:"decisions",documents:"knowledge",members:"members"};
@@ -655,7 +662,7 @@ export default function ProjectsPage() {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload?.error || "Falha ao atualizar projeto.");
-      setProjectStatus("Projeto atualizado com sucesso.");
+      setProjectStatus("Projeto atualizado com sucesso.");setEditProjectOpen(false);
       setSavingProject(false);
       void loadProjects();
     } catch (error) {
@@ -785,6 +792,10 @@ export default function ProjectsPage() {
     if (activeProjectId && activeTab === "overview") void loadKnowledge(activeProjectId);
   }, [activeProjectId, activeTab]);
 
+  const matches=(value:string)=>value.toLocaleLowerCase().includes(recordQuery.toLocaleLowerCase());
+  const visibleRisks=risks.filter(r=>matches(r.title+" "+r.owner+" "+r.mitigation)&&(!recordFilter||riskSeverity(r)===recordFilter)&&(!riskOwnerFilter||r.owner===riskOwnerFilter));
+  const visibleDecisions=decisions.filter(d=>matches(d.title+" "+d.context+" "+d.reason)&&(!recordFilter||d.status===recordFilter));
+  const visibleDocuments=knowledgeItems.filter(d=>matches(d.title+" "+d.category+" "+d.source)&&(!recordFilter||d.category===recordFilter));
   return (
     <section className="space-y-3">
       <PageIntro
@@ -832,8 +843,8 @@ export default function ProjectsPage() {
         risksLoading={risksLoading} decisionsLoading={loading} documentsLoading={knowledgeLoading}
         onOpenTab={selectTab} onOpenDocument={setDocumentPreviewId}
       /> : null}
-      <article className="workspace-card flex flex-col gap-3 p-4">
-        <SectionLabel>Projetos</SectionLabel>
+      <article className="flex flex-col gap-3">
+        {["risks","documents"].includes(activeTab)&&<div className="workspace-card grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]"><input aria-label="Pesquisar registros" placeholder={activeTab==="risks"?"Pesquisar risco":"Pesquisar documento"} value={recordQuery} onChange={e=>setRecordQuery(e.target.value)} className="workspace-input"/><select aria-label="Filtrar registros" value={recordFilter} onChange={e=>setRecordFilter(e.target.value)} className="workspace-select"><option value="">Todas as categorias</option>{(activeTab==="risks"?["Crítico","Alto","Moderado","Baixo","Não avaliado"]:Array.from(new Set(knowledgeItems.map(d=>d.category)))).map(v=><option key={v}>{v}</option>)}</select>{activeTab==="risks"&&<select aria-label="Responsável" value={riskOwnerFilter} onChange={e=>setRiskOwnerFilter(e.target.value)} className="workspace-select"><option value="">Todos os responsáveis</option>{Array.from(new Set(risks.map(r=>r.owner).filter(Boolean))).map(v=><option key={v}>{v}</option>)}</select>}</div>}
         <div className={activeTab==="project"?"mt-2 flex flex-wrap items-center justify-between gap-3":"hidden"}>
           <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm font-semibold text-(--text-primary)">
             Projeto em edição
@@ -846,6 +857,7 @@ export default function ProjectsPage() {
           </label>
           {!readOnly && !checking ? <button type="button" className="workspace-button-secondary text-xs" onClick={()=>setManageProjectsOpen(x=>!x)}
             aria-expanded={manageProjectsOpen}>{manageProjectsOpen?"Fechar gerenciamento":"Gerenciar projetos"}</button> : null}
+          {!documentWriteBlocked&&<button className="workspace-button-primary" onClick={()=>setCreateProjectOpen(v=>!v)}>{createProjectOpen?"Cancelar":"+ Novo projeto"}</button>}
         </div>
         <div className={activeTab==="project"?"contents":"hidden"}>
          {!readOnly && !checking && manageProjectsOpen?<section className="mt-3 rounded-xl border border-(--border) p-4" aria-label="Gerenciamento de projetos">
@@ -859,7 +871,7 @@ export default function ProjectsPage() {
             </div>)}
           </div>
         </section>:null}
-        {!readOnly && !checking ? <div className="mt-4 grid gap-2 md:grid-cols-[1fr_240px_auto]">
+        {!readOnly && !checking && createProjectOpen ? <div className="workspace-card grid gap-2 p-3 md:grid-cols-[1fr_240px_auto]">
           <input
             value={newProjectName}
             onChange={(event) => setNewProjectName(event.target.value)}
@@ -887,13 +899,7 @@ export default function ProjectsPage() {
             {creatingProject ? "Criando..." : "Criar projeto"}
           </button>
         </div> : null}
-        {!readOnly && !checking && selectedProject ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-(--border) bg-(--bg-muted) px-3 py-2 text-xs">
-            <span className="font-semibold text-(--text-primary)">Projeto em edição: {selectedProject.name}</span>
-            <span className="text-(--text-secondary)">Cliente: {selectedProject.clientName ?? "Não vinculado"}</span>
-            <button type="button" onClick={()=>selectTab("project")} className="ml-auto text-(--accent) underline">Editar vínculo e detalhes</button>
-          </div>
-        ) : null}
+
 
 
         </div>
@@ -913,13 +919,13 @@ export default function ProjectsPage() {
           <div className="space-y-2">
             {risksLoading ? (
               <p className="text-xs text-(--text-secondary)">Carregando riscos...</p>
-            ) : risks.length === 0 ? (
+            ) : visibleRisks.length === 0 ? (
               <p className="text-xs text-(--text-secondary)">Nenhum risco registrado para este projeto.</p>
             ) : (
-              risks.map((risk) => (
+              visibleRisks.map((risk) => (
                 <article key={risk.id} className="rounded-lg border border-(--border) bg-white p-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <p className="min-w-0 flex-1 text-sm font-semibold text-(--text-primary)">{risk.title}</p>
+                    <div className="min-w-0 flex-1"><span className={"mr-2 inline-block rounded-full px-2 py-1 text-xs "+(riskSeverity(risk)==="Crítico"?"bg-(--danger-soft) text-(--danger)":riskSeverity(risk)==="Alto"?"bg-(--warning-soft) text-(--warning)":"bg-(--bg-muted)")}>{riskSeverity(risk)}</span><span className="text-sm font-medium">{risk.title}</span><p className="mt-1 text-xs text-(--text-secondary)">{risk.owner||"Sem responsável"} · Impacto {risk.impact||"–"} · Probabilidade {risk.probability||"–"}</p></div>
                     <div className="cs-record-actions" role="group" aria-label={"Ações do risco "+risk.title}>
                       {(!readOnly || localReadOnly)&&<IconActionButton icon="pencil" tone="edit" label={"Editar risco "+risk.title} disabled={documentWriteBlocked} onClick={()=>{setEditingRiskId(risk.id);setRiskForm({title:risk.title,impact:risk.impact,probability:risk.probability,mitigation:risk.mitigation,owner:risk.owner,status:risk.status,decisionId:risk.decisionId||"",taskId:risk.taskId||""});setRiskDrawerOpen(true);}}/>}
                       <label className="sr-only" htmlFor={"risk-status-"+risk.id}>Status do risco {risk.title}</label>
@@ -936,10 +942,7 @@ export default function ProjectsPage() {
                       </select>
                     </div>
                   </div>
-                  <p className="mt-1 text-[13px] text-(--text-secondary)">
-                    Impacto: {risk.impact || "Nao informado"} | Probabilidade: {risk.probability || "Nao informada"}
-                  </p>
-                  <p className="mt-1 text-[13px] text-(--text-secondary)">Responsável: {risk.owner || "Não definido"}</p>
+
                   <details className="mt-2"><summary className="cursor-pointer text-xs font-medium text-(--accent)">Ver mitigação</summary><MarkdownContent className="mt-2" content={risk.mitigation||"Não definida"}/></details>
                   {(risk.decisionId||risk.taskId)&&<p className="mt-1 text-xs text-(--text-secondary)">Vínculos: {risk.decisionId?"decisão":""}{risk.decisionId&&risk.taskId?" e ":""}{risk.taskId?"atividade":""}</p>}
                 </article>
@@ -1080,13 +1083,13 @@ export default function ProjectsPage() {
           </p>
           {knowledgeLoading ? (
             <p className="text-xs text-(--text-secondary)">Carregando documentos processados...</p>
-          ) : knowledgeItems.length === 0 ? (
+          ) : visibleDocuments.length === 0 ? (
             <p className="text-xs text-(--text-secondary)">
               Nenhum documento/registro de conhecimento encontrado para este projeto.
             </p>
           ) : (
             <div className="space-y-2">
-              {knowledgeItems.map((item) => (
+              {visibleDocuments.map((item) => (
                 <article key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-(--border) bg-(--bg-surface) p-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-(--text-primary)">{item.title}</p>
@@ -1105,12 +1108,14 @@ export default function ProjectsPage() {
 
         </div>
          <div className={activeTab==="project"?"contents":"hidden"}>
-         {selectedProject ? (<div id="detalhes-projeto" className="order-1 space-y-2 rounded-xl border border-(--border-strong) bg-(--accent-ghost) p-4">
+         {selectedProject ? (<div id="detalhes-projeto" className="order-1 workspace-card space-y-3 p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-(--text-secondary)">
               Detalhes do projeto ativo
             </p>
             {documentWriteBlocked ? <p className="text-xs text-(--text-secondary)">Somente leitura: informações disponíveis para consulta. A edição está desabilitada.</p> : null}
-            <fieldset disabled={documentWriteBlocked} className="space-y-2">
+            <div className="flex justify-end">{!documentWriteBlocked&&<button type="button" className="workspace-button-secondary" onClick={()=>setEditProjectOpen(v=>!v)}>{editProjectOpen?"Voltar à consulta":"Editar projeto"}</button>}</div>
+            {!editProjectOpen&&<div className="grid gap-3 lg:grid-cols-2">{[["Nome",selectedProject.name],["Cliente",selectedProject.clientName],["Descrição",selectedProject.description],["Objetivo",selectedProject.objective],["Contexto",selectedProject.context],["Fase",selectedProject.maturity]].map(([label,value])=><div key={label} className="rounded-lg border border-(--border) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value||"Não informado"}</p></div>)}<ProjectStakeholdersEditor key={"read-"+activeProjectId} value={selectedProject.stakeholders} onChange={()=>{}} readOnly={true}/></div>}
+            <fieldset disabled={documentWriteBlocked} className={editProjectOpen?"space-y-2":"hidden"}>
             <input
               value={projectForm.name}
               onChange={(event) => setProjectForm((prev) => ({ ...prev, name: event.target.value }))}
@@ -1184,8 +1189,8 @@ export default function ProjectsPage() {
             >
               {savingProject ? "Salvando..." : "Salvar detalhes do projeto"}
             </button>
-            {projectStatus ? <p className="text-xs text-(--text-primary)">{projectStatus}</p> : null}
             </fieldset>
+            {projectStatus ? <p className="text-xs text-(--text-primary)">{projectStatus}</p> : null}
           </div>
         ) : null}
 
@@ -1276,19 +1281,20 @@ export default function ProjectsPage() {
         isOpen={openRoutine === "decisions"}
         onToggle={() => setOpenRoutine((current) => current === "decisions" ? null : "decisions")}
       >
-            {loading ? (
+            <div className="workspace-card grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_190px]"><input className="workspace-input" aria-label="Pesquisar decisões" placeholder="Pesquisar decisões" value={recordQuery} onChange={e=>setRecordQuery(e.target.value)}/><select className="workspace-select" aria-label="Situação da decisão" value={recordFilter} onChange={e=>setRecordFilter(e.target.value)}><option value="">Todas as situações</option>{STATUS_OPTIONS.map(v=><option key={v} value={v}>{STATUS_LABELS[v]}</option>)}</select></div>
+      {loading ? (
         <div className="rounded-xl border border-(--border) bg-(--bg-surface) p-4 text-sm text-(--text-secondary)">
           Carregando decisoes...
         </div>
-      ) : decisions.length === 0 ? (
+      ) : visibleDecisions.length === 0 ? (
         <div className="rounded-xl border border-(--border) bg-(--bg-surface) p-4 text-sm text-(--text-secondary)">
           Nenhuma decisao registrada. Use o chat PM e clique em &quot;Salvar decisao&quot;.
         </div>
       ) : (
         <div className="space-y-3">
-          {decisions.map((decision) => (
-            <article key={decision.id} className="rounded-xl border border-(--border) bg-(--bg-surface) p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+          {visibleDecisions.map((decision) => (
+            <article key={decision.id} className="rounded-lg border border-(--border) bg-(--bg-surface) p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="min-w-0 flex-1 text-base font-semibold text-(--text-primary)">{decision.title}</p>
                 <div className="cs-record-actions" role="group" aria-label={"Ações da decisão "+decision.title}>
                   {(!readOnly || localReadOnly)&&<IconActionButton icon="pencil" tone="edit" label={"Editar decisão "+decision.title} disabled={documentWriteBlocked} onClick={()=>{setEditingDecisionId(decision.id);setDecisionForm({title:decision.title,context:decision.context,reason:decision.reason,impact:decision.impact,status:decision.status});setDecisionDrawerOpen(true);}}/>}
@@ -1312,7 +1318,7 @@ export default function ProjectsPage() {
                 Projeto: {projects.find(project=>project.id===decision.projectId)?.name||selectedProject?.name||"Não vinculado"}
                 {" · "}{new Date(decision.createdAt).toLocaleString("pt-BR")}
               </div>
-              <details className="mt-3 rounded-lg border border-(--border) p-3">
+              <details className="mt-2">
                 <summary className="cursor-pointer text-sm font-medium text-(--accent)">Ver detalhes da decisão</summary>
                 <div className="mt-3 space-y-4 text-sm">
                   <section><h4 className="mb-1 font-semibold">Contexto</h4><MarkdownContent content={decision.context||"Não informado."}/></section>
