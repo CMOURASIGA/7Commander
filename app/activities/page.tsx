@@ -647,7 +647,7 @@ export default function ActivitiesPage() {
                 </div>
 
                 <section aria-label="Dados principais do card" className="rounded-xl border border-(--border) bg-white p-4 space-y-3">
-                  <h4 className="text-sm font-semibold">Dados principais e atribuição</h4>
+                  <h4 className="text-sm font-semibold">Dados principais e atribuição</h4><p className="text-xs text-(--text-secondary)">Criado por: {taskDetail.card.creatorName||"Usuário não identificado"}</p>
                   <div className="grid gap-3 lg:grid-cols-2">
                   <input
                     value={detailForm.title}
