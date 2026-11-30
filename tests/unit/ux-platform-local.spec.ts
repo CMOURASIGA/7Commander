@@ -68,7 +68,8 @@ test("UX-NAV-01 project tabs support deep links, browser history and narrow scre
   const page=source("app/projects/page.tsx");
   expect(page).toContain('searchParams.set("tab",tab)');
   expect(page).toContain('window.addEventListener("popstate",sync)');
-  expect(page).toContain('overflow-x-auto p-3');
+  expect(page).toContain('overflow-x-auto');
+  expect(page).toContain('role="tablist"');
   expect(page).toContain('shrink-0 whitespace-nowrap');
 });
 
@@ -102,10 +103,10 @@ test("UX-NAV-02 keeps collapse toggle icon-only and automatically yields workspa
  expect(shell).toContain('onPointerDown={()=>{if(sidebarExpanded)setSidebarExpanded(false)}}');
 });
 
-test("UX-ALERT-02 highlights attention and failed Kanban deletion in red",()=>{
+test("UX-ALERT-02 differentiates attention from critical and failed Kanban deletion",()=>{
  const home=source("app/page.tsx");
  const activities=source("app/activities/page.tsx");
- expect(home).toContain('"Atenção": "bg-(--danger-soft) text-(--danger)');
+ expect(home).toContain('"Atenção": "bg-(--warning-soft) text-(--warning)');
  expect(activities).toContain("exclus[aã]o bloqueada");
  expect(activities).toContain("text-(--danger)");
 });
