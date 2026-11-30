@@ -9,38 +9,21 @@ type Risk = {id:string;title:string;impact:string;probability:string;mitigation:
 type Decision = {id:string;title:string;status:string;createdAt:string};
 type Document = {id:string;title:string;category:string;createdAt:string};
 
-export function riskLevel(input:string):number|null {
-  const value=(input??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
-  if (["1","baixo","baixa","low"].includes(value)) return 1;
-  if (["2","medio","media","moderado","moderada","medium"].includes(value)) return 2;
-  if (["3","alto","alta","critico","critica","high"].includes(value)) return 3;
-  // Accept existing formatted categories without altering the stored risk.
-  const labeled=value.match(/^(baixo|baixa|medio|media|alto|alta|critico|critica)\s*\(([123])\)$/);
-  if (labeled) return Number(labeled[2]);
-  return null;
-}
-export function riskSeverity(risk:Risk):string {
-  const impact=riskLevel(risk.impact), probability=riskLevel(risk.probability);
-  if (impact===null || probability===null) return "Não avaliado";
-  const score=impact*probability;
-  if (score>=9) return "Crítico";
-  if (score>=6) return "Alto";
-  if (score>=3) return "Moderado";
-  return "Baixo";
-}
+import {riskLevel,riskSeverity,managementStatus} from "@/lib/projects/project-health";
+export {riskLevel,riskSeverity} from "@/lib/projects/project-health";
 export function ProjectOverview({project,risks,decisions,documents,risksLoading,decisionsLoading,documentsLoading,onOpenTab,onOpenDocument}:{
   project:Project; risks:Risk[]; decisions:Decision[]; documents:Document[];
   risksLoading:boolean;decisionsLoading:boolean;documentsLoading:boolean;
   onOpenTab:(tab:"risks"|"decisions"|"documents"|"members"|"activities"|"project"|"meetings")=>void;
   onOpenDocument:(id:string)=>void;
 }) {
-  const [operational,setOperational]=useState<{total:number;done:number;late:number;undated:number;open:number}|null>(null);
+  const [operational,setOperational]=useState<{total:number;done:number;late:number;undated:number;open:number;soon:number;unassigned:number}|null>(null);
   const [operationalLoading,setOperationalLoading]=useState(true);
   const [lastMeeting,setLastMeeting]=useState<{title:string;held_at:string}|null>(null);
   const [meetingState,setMeetingState]=useState("Consultando");
   useEffect(()=>{let live=true;setOperationalLoading(true);setOperational(null);setLastMeeting(null);setMeetingState("Consultando");
     const headers=getClientAuthHeaders();
-    fetch("/api/projects/"+encodeURIComponent(project.id)+"/tasks",{headers,cache:"no-store"}).then(async r=>{if(!r.ok)throw Error();const j=await r.json();if(!Array.isArray(j.data?.columns))throw Error();const cards=j.data.columns.flatMap((c:{cards:Array<{status:string;columnKey:string;dueDate?:string|null}>})=>c.cards);const open=cards.filter((c:{status:string;columnKey:string})=>c.status!=="concluida"&&c.columnKey!=="done");const d=new Date();const today=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");if(live)setOperational({total:cards.length,done:cards.length-open.length,open:open.length,late:open.filter((c:{dueDate?:string|null})=>c.dueDate&&c.dueDate.slice(0,10)<today).length,undated:open.filter((c:{dueDate?:string|null})=>!c.dueDate).length});}).catch(()=>{}).finally(()=>{if(live)setOperationalLoading(false)});
+    fetch("/api/projects/"+encodeURIComponent(project.id)+"/tasks",{headers,cache:"no-store"}).then(async r=>{if(!r.ok)throw Error();const j=await r.json();if(!Array.isArray(j.data?.columns))throw Error();const cards=j.data.columns.flatMap((c:{cards:Array<{status:string;columnKey:string;dueDate?:string|null;responsible?:string|null}>})=>c.cards);const open=cards.filter((c:{status:string;columnKey:string})=>c.status!=="concluida"&&c.columnKey!=="done");const d=new Date();const today=[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");if(live)setOperational({total:cards.length,done:cards.length-open.length,open:open.length,late:open.filter((c:{dueDate?:string|null})=>c.dueDate&&c.dueDate.slice(0,10)<today).length,undated:open.filter((c:{dueDate?:string|null})=>!c.dueDate).length,soon:open.filter((c:{dueDate?:string|null})=>c.dueDate&&c.dueDate.slice(0,10)>=today&&Date.parse(c.dueDate.slice(0,10)+"T12:00:00Z")-Date.parse(today+"T12:00:00Z")<=7*86400000).length,unassigned:open.filter((c:{responsible?:string|null})=>!c.responsible?.trim()).length});}).catch(()=>{}).finally(()=>{if(live)setOperationalLoading(false)});
     fetch("/api/projects/"+encodeURIComponent(project.id)+"/meetings",{headers,cache:"no-store"}).then(async r=>{if(!r.ok)throw Error();const j=await r.json();if(!Array.isArray(j.data))throw Error();const rows=j.data.filter((m:{held_at:string})=>m.held_at).sort((a:{held_at:string},b:{held_at:string})=>b.held_at.localeCompare(a.held_at));if(live){setLastMeeting(rows[0]??null);setMeetingState(rows.length?"Registrado":"Sem reuniões");}}).catch(()=>{if(live)setMeetingState("Indisponível")});return()=>{live=false}},[project.id]);
   const [cell,setCell]=useState<string|null>(null);
   const [expanded,setExpanded]=useState<string|null>(null);
@@ -53,11 +36,12 @@ export function ProjectOverview({project,risks,decisions,documents,risksLoading,
   const incomplete=stakeholders.filter(s=>!s.organization.trim()||!s.role.trim()).length;
   const filtered=(cell?activeRisks.filter(r=>`${riskLevel(r.impact)}-${riskLevel(r.probability)}`===cell):activeRisks).slice().sort((a,b)=>(riskLevel(b.impact)??0)*(riskLevel(b.probability)??0)-(riskLevel(a.impact)??0)*(riskLevel(a.probability)??0));
   const pending=decisions.filter(d=>d.status==="aberta"||d.status==="em_andamento").length;
+  const overall=managementStatus({incomplete:risksLoading||operationalLoading||!operational,total:operational?.total??0,delayed:operational?.late??0,soon:operational?.soon??0,risks,unassigned:operational?.unassigned??0,undated:operational?.undated??0});
   const progress=operational?.total?Math.round(100*operational.done/operational.total):null;
   const formatDate=(d:string)=>d?new Date(d).toLocaleDateString("pt-BR"):"Sem data";
   const groups:StakeholderGroup[]=["cliente","consultoria","fornecedor","outro"];
   return <div className="space-y-4">
-    <section className="workspace-card p-4"><h2 className="text-lg font-medium">Saúde do projeto</h2><p className="mt-1 text-xs text-(--text-secondary)">Dimensões independentes · indicadores operacionais não substituem a linha de base.</p>
+    <section className="workspace-card p-4"><div className="flex items-center justify-between gap-2"><h2 className="text-lg font-medium">Saúde do projeto</h2><span className={"rounded-full px-3 py-1 text-sm "+(overall==="Crítico"?"bg-(--danger-soft) text-(--danger)":overall==="Atenção"?"bg-(--warning-soft) text-(--warning)":"bg-(--bg-muted) text-(--text-secondary)")}>{operationalLoading||risksLoading?"Consultando":overall}</span></div><p className="mt-1 text-xs text-(--text-secondary)">Saúde operacional calculada por riscos e atividades. Escopo e cadência de comunicação ainda não integram a classificação.</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{([
         {label:"Prazo",value:operationalLoading?"Consultando":!operational?"Indisponível":operational.late?operational.late+" atrasadas":!operational.total||operational.undated?"Avaliação incompleta":"Sem atraso registrado",detail:"Vencimentos de atividades",tab:"activities"},
         {label:"Escopo",value:"Não avaliado",detail:"Linha de base não verificada",tab:"project"},
@@ -65,10 +49,10 @@ export function ProjectOverview({project,risks,decisions,documents,risksLoading,
         {label:"Execução",value:operationalLoading?"Consultando":progress===null?"Sem percentual":progress+"%",detail:operational?operational.done+"/"+operational.total+" atividades concluídas":"Dados indisponíveis",tab:"activities"},
         {label:"Governança",value:decisionsLoading?"Consultando":pending?pending+" pendentes":"Sem pendência registrada",detail:"Decisões abertas ou em andamento",tab:"decisions"},
         {label:"Comunicação",value:meetingState,detail:lastMeeting?formatDate(lastMeeting.held_at)+" · "+lastMeeting.title:"Cadência não avaliada",tab:"meetings"}
-      ] as const).map(item=><button key={item.label} type="button" onClick={()=>onOpenTab(item.tab)} className="rounded-lg border border-(--border) p-3 text-left hover:bg-(--bg-muted)"><p className="text-xs text-(--text-secondary)">{item.label}</p><p className={"mt-1 text-base font-medium "+(/Crítico|atrasadas/.test(item.value)?"text-(--danger)":/Atenção|pendentes|incompleta/.test(item.value)?"text-(--warning)":"")}>{item.value}</p><p className="mt-1 text-xs text-(--text-secondary)">{item.detail}</p></button>)}</div>
+      ] as const).map(item=><button key={item.label} type="button" onClick={()=>onOpenTab(item.tab)} className="rounded-lg border border-(--border) p-3 text-left hover:bg-(--bg-muted)"><p className="flex items-center gap-2 text-sm text-(--text-secondary)"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-current"/>{item.label}</p><p className={"mt-1 text-lg font-medium "+(/Crítico|atrasadas/.test(item.value)?"text-(--danger)":/Atenção|pendentes|incompleta/.test(item.value)?"text-(--warning)":"")}>{item.value}</p><p className="mt-1 text-xs text-(--text-secondary)">{item.detail}</p></button>)}</div>
     </section>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[{label:"Atividades",value:operational?.total??"–",detail:"Cadastradas"},{label:"Concluídas",value:operational?.done??"–",detail:"Execução operacional"},{label:"Riscos em aberto",value:risksLoading?"–":activeRisks.length,detail:critical+" críticos"},{label:"Decisões registradas",value:decisionsLoading?"–":decisions.length,detail:"Histórico do projeto"}].map(item=><article key={item.label} className="workspace-card p-3"><p className="text-xs text-(--text-secondary)">{item.label}</p><p className="mt-1 text-2xl tabular-nums">{item.value}</p><p className="text-xs text-(--text-secondary)">{item.detail}</p></article>)}</div>
-    {operational&&<section className="workspace-card p-3"><div className="flex justify-between text-sm"><h3>Progresso operacional</h3><span>{progress===null?"Sem atividades":progress+"%"}</span></div><div className="mt-2 h-2 rounded-full bg-(--bg-muted)"><div className="h-full rounded-full bg-(--success)" style={{width:(progress??0)+"%"}}/></div><p className="mt-2 text-xs text-(--text-secondary)">{operational.done} concluídas · {operational.open} abertas · {operational.undated} abertas sem prazo</p></section>}
+    {operational&&<section className="workspace-card p-3"><div className="flex justify-between text-sm"><h3>Progresso operacional</h3><span>{progress===null?"Sem atividades":progress+"%"}</span></div><div className="mt-2 h-2 rounded-full bg-(--bg-muted)"><div className="h-full rounded-full bg-blue-600" style={{width:(progress??0)+"%"}}/></div><p className="mt-2 text-xs text-(--text-secondary)">{operational.done} concluídas · {operational.open} abertas · {operational.undated} abertas sem prazo</p></section>}
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(300px,1fr)]">
       <section className="workspace-card space-y-3 p-4" aria-label="Principais riscos">
         <div className="flex items-center justify-between gap-2"><h3 className="text-base font-semibold">Riscos prioritários</h3>
