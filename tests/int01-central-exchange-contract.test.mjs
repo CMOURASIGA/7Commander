@@ -16,10 +16,10 @@ test("central broker requires verified token decision, explicit link and active 
   "evaluateCommanderCentralAccess", "getUserById", "getSupabaseServerClient"])
   assert.ok(route.includes(check), check);
  assert.match(route, /\(links\.data\?\.length\?\?0\)>1/);
- assert.match(route, /provisionCentralViewerOnLogin/);
+ assert.match(route, /provisionCentralCustomerOnLogin/);
  assert.match(route, /link\.data\.user\?\.id !== localUserId/);
 });
-test("central broker does not mint a JWT or create local users", () => {
+test("central broker delegates provisioning and does not mint a JWT or directly create local users", () => {
  const route = load("app/api/auth/central-exchange/route.ts");
  assert.doesNotMatch(route, /createUser\(|signJwt\(|jsonwebtoken|jwt\.sign/);
  assert.match(route, /admin\.generateLink/);
@@ -61,3 +61,5 @@ test("VIEWER JIT UUID validation accepts canonical five groups", () => {
  assert.equal(uuid.test("699e3b96-b213-4b0f-abb7-900f57bd3e69"), true);
  assert.equal(uuid.test("95aa4cdc-009e-48a9-4a8d9f42ed5f"), false);
 });
+
+test("customer provisioning independently verifies entitlement and gates elevated roles",()=>{const source=load("lib/central-customer-provision.ts");for(const check of ["COMMANDER_CENTRAL_JIT_CUSTOMER_ROLES_ENABLED","decision.identityId !== input.identityId","decision.roleCodes[0] !== input.roleCode","existing-auth-requires-review","provision_central_customer_atomic"])assert.ok(source.includes(check),check);});
