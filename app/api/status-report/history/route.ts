@@ -121,6 +121,12 @@ export async function POST(req:NextRequest){
   }
   // Explicit editorial approval is mandatory before storing externally visible prose.
   const complement=body.clientExecutiveComplement;
+  if(audience==="client"&&body.clientHealthApproved===true){
+   const internal=await loadReportData(context.db,context.organizationId,projectId,"internal");
+   const h=internal.health;
+   if(!h||h.incomplete||h.classification!==body.clientHealthClassification||h.referenceDate!==body.clientHealthReferenceDate)return res({error:"Saúde alterada ou incompleta. Atualize e aprove novamente."},409);
+   report.clientHealth={classification:h.classification,referenceDate:h.referenceDate,version:h.version};
+  }
   if(audience==="client"){
    if(typeof complement!=="string"||complement.length>3000)return res({error:"Complemento Executivo inválido."},400);
    if(complement.trim()&&body.clientExecutiveApproved!==true)return res({error:"Revise e aprove o Complemento Executivo antes da emissão."},400);
