@@ -14,6 +14,12 @@ export async function GET(req:NextRequest){
  if("error" in context)return res({error:context.error},context.status);
  const id=req.nextUrl.searchParams.get("id");
  const internalAccess=["owner","editor"].includes(context.role);
+ if(req.nextUrl.searchParams.get("health")==="1"){
+  if(!internalAccess)return res({error:"Histórico de saúde restrito à equipe."},403);
+  const rows=await context.db.from("project_report_snapshots").select("id,created_at,report_data").eq("project_id",projectId).eq("organization_id",context.organizationId).eq("audience","internal").order("created_at",{ascending:false}).limit(100);
+  if(rows.error)return res({error:"Histórico indisponível."},503);
+  return res({data:(rows.data||[]).flatMap(row=>{const h=row.report_data?.health;if(!h||typeof h.classification!=="string")return [];return [{id:row.id,issued:row.created_at,classification:h.classification,referenceDate:h.referenceDate,version:h.version,incomplete:h.incomplete}]})});
+ }
  if(id&&!UUID.test(id))return res({error:"Identificador inválido."},400);
  const query=context.db.from("project_report_snapshots").select(id?"id,audience,period_mode,period_start,period_end,generated_by_email,created_at,report_data,narrative":"id,audience,period_mode,period_start,period_end,generated_by_email,created_at")
  .eq("project_id",projectId).eq("organization_id",context.organizationId);
@@ -28,7 +34,7 @@ export async function GET(req:NextRequest){
    const governance=(snapshot.governance||{}) as Record<string,unknown>;
    const scrum=(snapshot.scrum||{}) as Record<string,unknown>;
    const publicData={
-    ...snapshot,internal:undefined,
+    ...snapshot,internal:undefined,health:undefined,
     kanban:{...kanban,completed_titles:[]},
     governance:{...governance,client_risks:[],client_decisions:[]},
     scrum:{...scrum,sprints:[]}
