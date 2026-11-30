@@ -189,6 +189,7 @@ function reportDocument(project:Project, cards:Card[], risks:Risk[], decisions:D
     <div class="note">Informações autorizadas para acompanhamento. As contagens não indicam aceite contratual nem percentual físico de conclusão.</div>
     ${publicItems("benefit").length?`<section class="panel"><h3>01 · Benefícios</h3><h2>Benefícios documentados</h2>${list(publicItems("benefit"),approvalNotice)}</section>`:""}
     ${shareable.some(x=>x.kind==="deliverable")?`<section class="metrics"><div class="metric"><small>ATIVIDADES SELECIONADAS</small><strong>${shareable.filter(x=>x.kind==="deliverable").length}</strong></div><div class="metric green"><small>CONCLUÍDAS</small><strong>${shareable.filter(x=>x.kind==="deliverable"&&x.classification==="confirmed").length}</strong></div><div class="metric"><small>EM ANDAMENTO</small><strong>${shareable.filter(x=>x.kind==="deliverable"&&x.classification==="in_progress").length}</strong></div></section>`:""}
+    ${scrum?.clientHealth?`<section class="panel"><h2>Saúde operacional aprovada</h2><p><strong>${htmlEscape(scrum.clientHealth.classification)}</strong> · Referência ${htmlEscape(scrum.clientHealth.referenceDate)}. Não representa percentual de escopo ou aceite contratual.</p></section>`:""}
     ${scrum?.clientExecutiveComplement?.trim()?`<section class="panel"><h3>01 · Acompanhamento executivo</h3><h2>Evolução e principais alinhamentos</h2><p style="white-space:pre-wrap;line-height:1.65">${htmlEscape(scrum.clientExecutiveComplement)}</p></section>`:""}
     ${publicItems("deliverable").length?`<section class="panel"><h3>02 · Entregas registradas</h3><h2>Entregas e evolução</h2>${list(publicItems("deliverable"),approvalNotice)}</section>`:""}
     ${publicItems("next_step").length?`<section class="panel"><h3>03 · Decisões e encaminhamentos</h3><h2>Decisões registradas</h2>${list(publicItems("next_step"),approvalNotice)}</section>`:""}
@@ -285,6 +286,7 @@ function historicalDocument(data:ReportData,audience:ReportAudience,narrative:Ai
   return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório Cliente arquivado · '+htmlEscape(data.project.name)+'</title><style>'+css+'</style></head><body><main class="wrap">'
    +'<header class="hero"><h3>COMMANDER · RELATÓRIO CLIENTE ARQUIVADO</h3><h1>'+htmlEscape(data.project.name)+'</h1><p>Emitido: '+htmlEscape(issued)+'</p></header>'
    +'<div class="note">Documento histórico imutável. Valores compartilhados são registros do sistema, não confirmação de aceite ou entrega contratual.</div>'
+   +(data.clientHealth?'<section class="panel"><h2>Saúde operacional aprovada</h2><p>'+htmlEscape(data.clientHealth.classification)+' · Referência '+htmlEscape(data.clientHealth.referenceDate)+'</p></section>':'')
    +(data.clientExecutiveComplement?.trim()?'<section class="panel"><h2>Acompanhamento executivo aprovado</h2><p style="white-space:pre-wrap">'+htmlEscape(data.clientExecutiveComplement)+'</p></section>':'')
    +((data.publicFacts||[]).some(x=>x.kind==="deliverable")?'<section class="panel"><h2>Atividades selecionadas</h2>'+listPublic('deliverable')+'</section>':'')
    +((data.publicFacts||[]).some(x=>x.kind==="next_step")?'<section class="panel"><h2>Decisões e encaminhamentos</h2>'+listPublic('next_step')+'</section>':'')
@@ -354,6 +356,7 @@ export default function StatusReportPage() {
  const [teamNextSteps,setTeamNextSteps]=useState("");
  const [clientExecutiveComplement,setClientExecutiveComplement]=useState("");
  const [clientExecutiveApproved,setClientExecutiveApproved]=useState(false);
+ const [approvedHealthKey,setApprovedHealthKey]=useState("");
  const [clientExecutiveGenerating,setClientExecutiveGenerating]=useState(false);
  const [clientExecutiveSource,setClientExecutiveSource]=useState("");
  const [clientExecutiveError,setClientExecutiveError]=useState("");
@@ -406,7 +409,7 @@ export default function StatusReportPage() {
   }catch(e){if(!cancelled)setStatus(e instanceof Error?e.message:"Erro ao consolidar dados.");}finally{if(!cancelled)setBusy(false);}})();return()=>{cancelled=true}},[projectId,retryRevision]);
  useEffect(()=>{if(!projectId||analysisRequest.key!==analysisKey){setAnalysisLoading(false);setAnalysis(null);setPeriodEvents(null);setPeriodMetrics(null);setAnalysisStatus(projectId?"Análise Kairos opcional. Os indicadores operacionais estão disponíveis.":"Selecione um projeto.");return;}if(periodMode==="period"&&(!start||!end||start>end)){setAnalysis(null);setAnalysisStatus("Corrija as datas do período.");return;}let cancelled=false;setAnalysis(null);setPeriodEvents(null);setPeriodMetrics(null);setAnalysisLoading(true);setAnalysisStatus("Kairos analisando os registros autorizados...");void(async()=>{try{const response=await measuredFetch("/api/status-report/analysis",{method:"POST",headers:getClientAuthHeaders({"Content-Type":"application/json"}),body:JSON.stringify({projectId,mode:periodMode,start,end,audience}),cache:"no-store"});const payload=await response.json();if(!response.ok)throw Error(payload.error||"Falha na análise.");if(!cancelled){setAnalysis(payload.data?.analysis??null);setPeriodEvents(payload.data?.periodEvents??null);setPeriodMetrics(payload.data?.periodMetrics??null);setAnalysisStatus(payload.data?.source==="ai"?"Análise Kairos gerada. Revise antes de enviar ao cliente.":payload.warning||"Análise de IA indisponível.");}}catch(e){if(!cancelled){setAnalysisStatus(e instanceof Error?e.message:"Falha na análise.");setAnalysis(null);}}finally{if(!cancelled)setAnalysisLoading(false);}})();return()=>{cancelled=true};},[projectId,periodMode,start,end,audience,analysisKey,analysisRequest.key,analysisRequest.revision]);
  const project=projects.find(x=>x.id===projectId);
- useEffect(()=>{setInternalSelection(null);setClientFactIds(null);setClientCandidates(null);setSelectionCatalog(null);setTeamNextSteps("");setClientExecutiveComplement("");setClientExecutiveApproved(false);setClientExecutiveSource("");setClientExecutiveError("");},[projectId]);
+ useEffect(()=>{setInternalSelection(null);setClientFactIds(null);setClientCandidates(null);setSelectionCatalog(null);setTeamNextSteps("");setClientExecutiveComplement("");setClientExecutiveApproved(false);setApprovedHealthKey("");setClientExecutiveSource("");setClientExecutiveError("");},[projectId]);
  // The selectable Scrum inventory is independent of the report audience.
  // Only authorized editors can retrieve the internal catalogue; public rendering
  // continues to use the server-generated, client-safe candidate projection.
@@ -453,10 +456,15 @@ export default function StatusReportPage() {
   return (clientFactIds??clientItems.map(x=>x.id)).includes(fact.id);
  };
  const chosenClientFactIds=clientItems.filter(isClientFactSelected).map(item=>item.id);
+ const healthCandidate=sourceCatalog?.health;
+ const healthKey=healthCandidate&&!healthCandidate.incomplete?projectId+"|"+healthCandidate.classification+"|"+healthCandidate.referenceDate+"|"+healthCandidate.version:"";
+ const clientHealthApproved=Boolean(healthKey&&approvedHealthKey===healthKey);
+ const clientHealth=clientHealthApproved&&healthCandidate?{classification:healthCandidate.classification,referenceDate:healthCandidate.referenceDate,version:healthCandidate.version}:undefined;
  const visibleClientReport=scrumReport&&audience==="client"?{
   ...scrumReport,
   publicFacts:selectClientReportFacts(clientCandidates||[],chosenClientFactIds),
   clientExecutiveComplement:clientExecutiveApproved?clientExecutiveComplement.trim():"",
+  clientHealth,health:undefined,
   riskAssessments:[] // External risks are rendered exclusively as safe, selected client facts.
  }:scrumReport;
  const meetingGroups=groupReportMeetings(sourceCatalog?.internal?.meetingLines||[]);
@@ -529,7 +537,7 @@ export default function StatusReportPage() {
   if(audience==="client"&&clientExecutiveComplement.trim()&&!clientExecutiveApproved){setStatus("Revise e aprove o Complemento Executivo antes de emitir.");return null;}
   setIssuing(true);setStatus("Registrando emissão...");
   try{
-   const r=await measuredFetch("/api/status-report/history",{method:"POST",headers:getClientAuthHeaders({"Content-Type":"application/json"}),body:JSON.stringify({projectId,audience,mode:periodMode,start,end,narrative:visibleAnalysis,...(audience==="internal"?{internalSelection:chosenInternal}:{clientFactIds:chosenClientFactIds,clientExecutiveComplement:clientExecutiveComplement.trim(),clientExecutiveApproved})}),cache:"no-store"});
+   const r=await measuredFetch("/api/status-report/history",{method:"POST",headers:getClientAuthHeaders({"Content-Type":"application/json"}),body:JSON.stringify({projectId,audience,mode:periodMode,start,end,narrative:visibleAnalysis,...(audience==="internal"?{internalSelection:chosenInternal}:{clientFactIds:chosenClientFactIds,clientExecutiveComplement:clientExecutiveComplement.trim(),clientExecutiveApproved,clientHealthApproved,clientHealthClassification:clientHealth?.classification,clientHealthReferenceDate:clientHealth?.referenceDate})}),cache:"no-store"});
    const j=await r.json();if(!r.ok)throw Error(j.error||"Falha ao registrar emissão.");
    setStatus("Emissão registrada no histórico: "+j.data.id);
    setHistory(h=>[j.data,...h]);setHistoryId(j.data.id);
@@ -707,6 +715,7 @@ export default function StatusReportPage() {
       <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={clientExecutiveApproved}
        disabled={!clientExecutiveComplement.trim()} onChange={event=>setClientExecutiveApproved(event.target.checked)}/>
        Revisei este texto e autorizo sua inclusão no Status Report Cliente.</label>
+      <div className="rounded-lg border border-(--border) p-3"><h4 className="text-sm font-medium">Saúde operacional para o cliente</h4><p className="mt-1 text-xs text-(--text-secondary)">{healthKey?healthCandidate?.classification+" · "+healthCandidate?.referenceDate:"Classificação completa indisponível para aprovação."}</p><label className="mt-2 flex items-start gap-2 text-xs"><input type="checkbox" checked={clientHealthApproved} disabled={!healthKey} onChange={e=>setApprovedHealthKey(e.target.checked?healthKey:"")}/> Autorizo divulgar somente a classificação e a data de referência, sem evidências internas.</label></div>
       <p className="text-xs text-(--text-secondary)">{clientExecutiveApproved?"Complemento aprovado para esta emissão.":"Texto em revisão. Não será incluído na prévia ou exportação até a aprovação."}</p>
     </section>}
     {audience==="internal"&&<section className="workspace-card space-y-2 p-4" aria-label="Próximos passos da equipe">
