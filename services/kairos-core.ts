@@ -1,3 +1,4 @@
+import {projectHealthSnapshot,healthReferenceDate} from "@/lib/projects/project-health";
 import { getOpenAIClient } from "@/lib/openai";
 import { localWriteGuardEnabled } from "@/lib/local-write-guard";
 import { getEffectiveTenantForUser } from "@/lib/tenant-runtime";
@@ -346,6 +347,24 @@ export async function generateKairosResponse(params: GenerateParams): Promise<{
     })
     : [];
 
+  const healthProjectId=projectResolution.project?.id;
+  let healthEvidence="Saúde operacional indisponível.";
+  if(healthProjectId&&operationalEvidenceRequested){
+    try{
+      const db=getSupabaseServerClient();
+      if(db){
+        const [taskRows,riskRows]=await Promise.all([
+          db.from("tasks").select("status,due_date,responsavel",{count:"exact"}).eq("project_id",healthProjectId).eq("organization_id",initialTenant).limit(1000),
+          db.from("risks").select("status,impacto,probabilidade",{count:"exact"}).eq("project_id",healthProjectId).eq("organization_id",initialTenant).limit(500)
+        ]);
+        if(!taskRows.error&&!riskRows.error){
+          const tasks=taskRows.data||[],risks=riskRows.data||[];
+          const health=projectHealthSnapshot(tasks.map(t=>({status:t.status,dueDate:t.due_date,responsible:t.responsavel})),risks.map(r=>({status:r.status,impact:r.impacto,probability:r.probabilidade})),healthReferenceDate(),taskRows.count!==tasks.length||riskRows.count!==risks.length);
+          healthEvidence="Saúde operacional calculada (não equivale ao escopo): "+JSON.stringify(health);
+        }
+      }
+    }catch{ /* No inference when the source is unavailable. */ }
+  }
   const officialRiskCodes=projectResolution.project?.id
     ? await loadOfficialRiskCodes(projectResolution.project.id,initialTenant)
     : null;
@@ -391,7 +410,7 @@ export async function generateKairosResponse(params: GenerateParams): Promise<{
       : "Não consegui identificar um projeto autorizado. Selecione o projeto antes da análise.";
     return {
       specialist,
-      answer:summary,
+      answer:summary+"\n\n"+healthEvidence,
       project:{
         id:projectId??null,
         name:projectResolution.project?.name??null,
@@ -476,6 +495,8 @@ export async function generateKairosResponse(params: GenerateParams): Promise<{
   const systemPrompt = [
     corePrompt,
     KAIROS_PM_REPORT_POLICY,
+    "Preserve a classificação determinística da saúde operacional recebida; explique evidências e separe recomendações. Não a trate como saúde integral do escopo.",
+    healthEvidence,
     "Use o contexto de memoria, projeto e modulos internos para gerar resposta contextual.",
     "REGRA DE EVIDENCIA: apenas dados recuperados neste pedido das fontes oficiais do projeto podem comprovar cadastro de atividade, entrega, decisão, risco, data, execução ou atraso. Memórias, textos da conversa e exemplos de solicitações não são registros confirmados no Commander.",
     "GOVERNANÇA DE GRAVAÇÃO: a conversa não é uma autorização de escrita. Ao receber um pedido de cadastro, alteração ou movimentação, prepare e explique a proposta, mas não afirme execução. Para registrar, o usuário precisa revisar o projeto, o destino e os campos e confirmar no formulário Direcionar resposta ou na tela operacional. Não trate o texto da resposta, a memória ou uma instrução antiga como item aprovado.",

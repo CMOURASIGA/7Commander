@@ -5,7 +5,7 @@ import { AgileWorkspaceNav } from "@/components/scrum/agile-workspace-nav";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { getClientAuthEmail, getClientAuthHeaders } from "@/lib/client-auth";
-import { PageIntro, SectionLabel, StatusPill, SurfaceCard } from "@/components/ui/workspace-primitives";
+import { PageIntro, SectionLabel, SurfaceCard } from "@/components/ui/workspace-primitives";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useCentralPilotReadOnly } from "@/lib/use-central-pilot-read-only";
 import { useKairosPanel } from "@/components/kairos/kairos-context";
@@ -98,6 +98,10 @@ export default function ActivitiesPage() {
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [newTaskDescription, setNewTaskDescription] = useState("");
   const [creatingTask, setCreatingTask] = useState(false);
+  const [createDrawerOpen,setCreateDrawerOpen] = useState(false);
+  const [boardSearch,setBoardSearch] = useState("");
+  const [boardPriority,setBoardPriority] = useState("");
+  const [boardResponsible,setBoardResponsible] = useState("");
   const [deletingTaskId,setDeletingTaskId]=useState<string|null>(null);
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -150,10 +154,7 @@ export default function ActivitiesPage() {
   const [reusableLabelName, setReusableLabelName] = useState("");
 
 
-  const selectedProject = useMemo(
-    () => projects.find((project) => project.id === activeProjectId) ?? null,
-    [projects, activeProjectId],
-  );
+
 
   async function loadProjects() {
     const response = await fetch("/api/projects", { headers: getClientAuthHeaders() });
@@ -344,6 +345,7 @@ export default function ActivitiesPage() {
       if (!response.ok) throw new Error(payload?.error || "Erro ao criar atividade.");
       setNewTaskTitle("");
       setNewTaskDescription("");
+      setCreateDrawerOpen(false);
       setStatus("Atividade criada com sucesso.");
       void loadBoard(activeProjectId);
     } catch (error) {
@@ -421,8 +423,9 @@ export default function ActivitiesPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [selectedTaskId]);
 
+  const filteredCards = (cards: NonNullable<typeof board>["columns"][number]["cards"]) => cards.filter(card => (!boardPriority || card.priority===boardPriority) && (!boardResponsible || (boardResponsible==="unassigned" ? !card.responsible?.trim() : card.responsible===boardResponsible)) && (card.title+" "+(card.description||"")).toLocaleLowerCase().includes(boardSearch.toLocaleLowerCase()));
   return (
-    <section className="space-y-4">
+    <section className="space-y-3">
       <AgileWorkspaceNav/>
       <PageIntro
         eyebrow="Commander"
@@ -431,8 +434,7 @@ export default function ActivitiesPage() {
         aside={
           <>
             <Link href={activeProjectId?"/projects?projectId="+encodeURIComponent(activeProjectId):"/projects"} className="workspace-button-secondary inline-flex items-center gap-2"><ActionIcon name="arrow-left"/> Voltar ao projeto</Link>
-            <StatusPill tone="accent">{projects.length} projetos</StatusPill>
-            <StatusPill tone="success">{board?.columns.reduce((total, column) => total + column.cards.length, 0) ?? 0} cards</StatusPill>
+            {canEdit && <button type="button" className="workspace-button-primary" onClick={()=>setCreateDrawerOpen(true)}>+ Nova atividade</button>}
             <button
               type="button"
               onClick={() => activeProjectId && void loadBoard(activeProjectId)}
@@ -456,7 +458,7 @@ export default function ActivitiesPage() {
             {label:"Em andamento",value:doing.length,detail:"Execução em curso"},
             {label:"Atrasadas",value:late.length,detail:"Com vencimento anterior a hoje"},
             {label:"Sem responsável",value:unassigned.length,detail:"Cards abertos sem atribuição"},
-          ].map(metric=><article key={metric.label} className="workspace-card p-4">
+          ].map(metric=><article key={metric.label} className="workspace-card p-3">
             <p className="text-xs text-(--text-secondary)">{metric.label}</p>
             <p className="mt-2 text-2xl font-semibold">{loading?"...":metric.value}</p>
             <p className="mt-1 text-xs text-(--text-secondary)">{metric.detail}</p>
@@ -470,7 +472,7 @@ export default function ActivitiesPage() {
           <select
             value={activeProjectId ?? ""}
             onChange={(event) => void handleActivateProject(event.target.value)}
-            className="workspace-select max-w-72"
+            aria-label="Projeto ativo" className="workspace-select max-w-xl flex-1"
           >
             <option value="">Selecione um projeto</option>
             {projects.map((project) => (
@@ -479,43 +481,28 @@ export default function ActivitiesPage() {
               </option>
             ))}
           </select>
-          <span className="text-xs text-(--text-secondary)">
-            {selectedProject ? `Projeto: ${selectedProject.name}` : "Sem projeto selecionado"}
-          </span>
           <span className="workspace-pill">
             Acesso: {accessRole}
           </span>
         </div>
       </SurfaceCard>
 
-      {canEdit ? (
-        <SurfaceCard>
-          <SectionLabel>Nova atividade</SectionLabel>
-          <h3 className="mt-2 text-base font-semibold text-(--text-primary)">Criar card operacional</h3>
-          <div className="mt-2 grid gap-2 md:grid-cols-[1fr_1fr_auto]">
-            <input
-              value={newTaskTitle}
-              onChange={(event) => setNewTaskTitle(event.target.value)}
-              placeholder="Titulo da atividade"
-              className="workspace-input"
-            />
-            <input
-              value={newTaskDescription}
-              onChange={(event) => setNewTaskDescription(event.target.value)}
-              placeholder="Descricao curta (opcional)"
-              className="workspace-input"
-            />
-            <button
-              type="button"
-              onClick={() => void handleCreateTask()}
-              disabled={creatingTask}
-              className="workspace-button-primary"
-            >
-              {creatingTask ? "Criando..." : "Criar card"}
-            </button>
-          </div>
-        </SurfaceCard>
-      ) : null}
+      <div className="workspace-card flex flex-wrap items-center gap-2 p-3">
+        <input aria-label="Buscar atividade" placeholder="Buscar atividade" className="workspace-input min-w-[160px] flex-1" value={boardSearch} onChange={e=>setBoardSearch(e.target.value)}/>
+        <select aria-label="Prioridade" className="workspace-select max-w-44" value={boardPriority} onChange={e=>setBoardPriority(e.target.value)}><option value="">Todas as prioridades</option>{["baixa","media","alta","critica"].map(p=><option key={p} value={p}>{({baixa:"Baixa",media:"Média",alta:"Alta",critica:"Crítica"} as Record<string,string>)[p]}</option>)}</select>
+        <select aria-label="Responsável" className="workspace-select max-w-56" value={boardResponsible} onChange={e=>setBoardResponsible(e.target.value)}><option value="">Todos os responsáveis</option><option value="unassigned">Sem responsável</option>{Array.from(new Set(board?.columns.flatMap(c=>c.cards.map(t=>t.responsible||"")).filter(Boolean)??[])).map(email=><option key={email} value={email}>{assignees.find(p=>p.email===email)?.name||email}</option>)}</select>
+      </div>
+      {canEdit && createDrawerOpen ? <div className="fixed inset-0 z-50">
+        <button aria-label="Fechar nova atividade" className="absolute inset-0 bg-black/40" onClick={()=>!creatingTask&&setCreateDrawerOpen(false)}/>
+        <aside role="dialog" aria-modal="true" aria-label="Nova atividade" className="relative ml-auto h-dvh w-full max-w-lg overflow-y-auto border-l border-(--border) bg-(--bg-surface) p-5 shadow-2xl" onKeyDown={e=>{if(e.key==="Escape"&&!creatingTask)setCreateDrawerOpen(false)}}>
+          <div className="flex items-center justify-between border-b border-(--border) pb-4"><h2 className="text-xl">Nova atividade</h2><button type="button" className="workspace-button-secondary" disabled={creatingTask} onClick={()=>setCreateDrawerOpen(false)}>Fechar</button></div>
+          <form className="mt-4 space-y-4" onSubmit={e=>{e.preventDefault();void handleCreateTask()}}>
+            <label className="block text-sm">Título<input autoFocus required value={newTaskTitle} onChange={e=>setNewTaskTitle(e.target.value)} className="workspace-input mt-1"/></label>
+            <label className="block text-sm">Descrição<textarea value={newTaskDescription} onChange={e=>setNewTaskDescription(e.target.value)} className="workspace-textarea mt-1 w-full" rows={4}/></label>
+            {status?<p role="status" className="text-sm text-(--text-secondary)">{status}</p>:null}
+            <button type="submit" disabled={creatingTask||!newTaskTitle.trim()||!activeProjectId} className="workspace-button-primary">{creatingTask?"Criando...":"Criar atividade"}</button>
+          </form>
+        </aside></div>:null}
 
       {status ? (
         <p role="status" className={/falha|erro|exclus[aã]o bloqueada|indispon[ií]vel|n[aã]o foi poss[ií]vel|sem permiss[aã]o|n[aã]o est[aá] dispon[ií]vel/i.test(status)?"rounded-xl border border-(--danger) bg-(--danger-soft) px-3 py-2 text-sm font-semibold text-(--danger)":"workspace-card px-3 py-2 text-sm text-(--text-primary)"}>
@@ -534,17 +521,17 @@ export default function ActivitiesPage() {
               key={column.id}
               onDragOver={(event) => event.preventDefault()}
               onDrop={() => void handleDrop(column)}
-              className="workspace-card min-h-72 p-3"
+              className="workspace-card-muted min-h-72 min-w-0 p-3"
             >
-              <SectionLabel>{column.title}</SectionLabel>
+              <div className="flex items-center gap-2"><span className={"h-2 w-2 rounded-full "+(column.title.toLowerCase()==="done"?"bg-emerald-500":column.title.toLowerCase()==="doing"?"bg-amber-500":"bg-slate-400")}/><h3 className="text-sm font-medium">{({todo:"A fazer",doing:"Em andamento",done:"Concluído"} as Record<string,string>)[column.title.toLowerCase().replace(/\s/g,"")]||column.title}</h3><span className="ml-auto text-xs tabular-nums text-(--text-secondary)">{filteredCards(column.cards).length}/{column.cards.length}</span></div>
               <div className="mt-3 space-y-2">
-                {column.cards.length === 0 ? (
+                {filteredCards(column.cards).length === 0 ? (
                   <p className="workspace-empty-state px-3 py-4 text-center text-xs">
                     Sem cards
                   </p>
                 ) : (
-                  column.cards.map((card) => (
-                    <div key={card.id} className="workspace-card-muted w-full text-left text-sm">
+                  filteredCards(column.cards).map((card) => (
+                    <div key={card.id} className="workspace-card w-full text-left text-sm">
                       <button
                         type="button"
                         draggable={canEdit}
@@ -569,13 +556,13 @@ export default function ActivitiesPage() {
                         ) : null}
                         {card.dueDate ? (
                           <span
-                            className={`mt-2 inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${card.status !== "concluida" && daysToDelivery(card.dueDate) !== null && daysToDelivery(card.dueDate)! < 0 ? "border-red-300 bg-red-50 text-red-700" : card.status !== "concluida" && daysToDelivery(card.dueDate) !== null && daysToDelivery(card.dueDate)! <= 3 ? "border-amber-300 bg-amber-50 text-amber-900" : "border-(--border) bg-(--bg-surface) text-(--text-primary)"}`}
+                            className="mt-2 inline-flex max-w-full items-center gap-1 rounded-full border border-(--border) bg-(--bg-surface) px-2 py-0.5 text-xs text-(--text-secondary)"
                             title="Data final de entrega"
                           >
                             <span aria-hidden="true">📅</span>
                             <span>Entrega: {card.dueDate.slice(0, 10).split("-").reverse().join("/")}</span>
-                            {card.status !== "concluida" && daysToDelivery(card.dueDate) !== null && daysToDelivery(card.dueDate)! < 0 ? <strong>• Atrasado</strong> : null}
-                            {card.status !== "concluida" && daysToDelivery(card.dueDate) !== null && daysToDelivery(card.dueDate)! >= 0 && daysToDelivery(card.dueDate)! <= 3 ? <strong>• Prazo próximo</strong> : null}
+                            {card.status !== "concluida" && daysToDelivery(card.dueDate) !== null && daysToDelivery(card.dueDate)! < 0 ? <strong className="text-(--danger)">• Atrasado</strong> : null}
+                            {card.status !== "concluida" && daysToDelivery(card.dueDate) !== null && daysToDelivery(card.dueDate)! >= 0 && daysToDelivery(card.dueDate)! <= 3 ? <strong className="text-(--warning)">• Prazo próximo</strong> : null}
                           </span>
                         ) : null}
                         {card.labels.length ? (
@@ -595,10 +582,8 @@ export default function ActivitiesPage() {
                         {card.description ? (
                           <p className="mt-1 text-xs text-(--text-secondary)">{card.description}</p>
                         ) : null}
-                        <p className="mt-2 text-[13px] uppercase tracking-wide text-(--text-secondary)">
-                          {card.priority} | {card.status}
-                        </p>
-                        <p className="mt-1 text-[11px] text-(--text-secondary)" title="Origem verificada no histórico de criação">Criado por: {card.createdSource==="kairos"?"Kairos":card.createdSource==="user"?(card.creatorName||"Usuário não identificado"):card.creatorName||"Origem anterior não informada"}</p>
+                        <span className={"mt-2 inline-block rounded-full px-2 py-1 text-xs font-medium "+(card.priority==="critica"?"bg-(--danger-soft) text-(--danger)":card.priority==="alta"?"bg-(--warning-soft) text-(--warning)":"bg-(--bg-muted) text-(--text-secondary)")}>{({baixa:"Baixa",media:"Média",alta:"Alta",critica:"Crítica"} as Record<string,string>)[card.priority]||card.priority}</span>
+                        
                       </button>
                       <div className="flex flex-wrap items-center justify-end gap-2 px-3 pb-3">
                         <div className="cs-record-actions" role="group" aria-label={"Ações da atividade "+card.title}>
@@ -662,7 +647,7 @@ export default function ActivitiesPage() {
                 </div>
 
                 <section aria-label="Dados principais do card" className="rounded-xl border border-(--border) bg-white p-4 space-y-3">
-                  <h4 className="text-sm font-semibold">Dados principais e atribuição</h4>
+                  <h4 className="text-sm font-semibold">Dados principais e atribuição</h4><p className="text-xs text-(--text-secondary)">Criado por: {taskDetail.card.creatorName||"Usuário não identificado"}</p>
                   <div className="grid gap-3 lg:grid-cols-2">
                   <input
                     value={detailForm.title}

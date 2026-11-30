@@ -13,17 +13,17 @@ const sections=[
 
 export function AgileWorkspaceNav({context}:{context?:string}) {
   const pathname=usePathname();
-  return <nav aria-label="Navegação da gestão ágil" className="workspace-card p-3">
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-(--text-secondary)">Gestão ágil</p>
+  return <nav aria-label="Navegação da gestão ágil" className="workspace-card px-3 py-1">
+    <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-1">
+      <p className="text-xs font-medium text-(--text-secondary)">Gestão ágil</p>
       {context?<p className="max-w-full truncate text-xs text-(--text-secondary)">{context}</p>:null}
     </div>
-    <div className="flex flex-wrap gap-1 border-b border-(--border)">
+    <div className="flex gap-1 overflow-x-auto">
       {sections.map(section=>{
         const active=pathname===section.href;
         return <Link key={section.href} href={section.href} aria-current={active?"page":undefined}
           title={section.subtitle}
-          className={`inline-flex items-center border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${active?"border-(--accent) text-(--accent)":"border-transparent text-(--text-secondary) hover:text-(--text-primary)"}`}>{section.title}</Link>;
+          className={`inline-flex shrink-0 items-center border-b-2 px-3 py-2 text-sm font-medium transition-colors ${active?"border-(--accent) text-(--accent)":"border-transparent text-(--text-secondary) hover:text-(--text-primary)"}`}>{section.title}</Link>;
       })}
     </div>
   </nav>;

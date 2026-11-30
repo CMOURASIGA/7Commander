@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import {managementStatus,type ManagementStatus} from "@/lib/projects/project-health";
 import { useEffect, useMemo, useState } from "react";
 import { getClientAuthHeaders } from "@/lib/client-auth";
 import { useKairosAuth } from "@/components/auth/kairos-auth-provider";
@@ -24,22 +25,16 @@ type Task = {
   responsible?: string | null;
 };
 type Board = { columns: Array<{ cards: Task[] }> };
-type Risk = { id: string; title: string; impact?: string | null; status: "aberto" | "em_mitigacao" | "mitigado" | "encerrado" };
-type Detail = { board: Board | null; risks: Risk[]; tasksError: boolean; risksError: boolean };
+type Risk = { id: string; title: string; impact?: string | null; probability?: string | null; status: "aberto" | "em_mitigacao" | "mitigado" | "encerrado" };
+type SprintPlan = {id:string;name:string;start_date:string;end_date:string;status:string};
+type Detail = { sprints?: SprintPlan[]; sprintError?: boolean; board: Board | null; risks: Risk[]; tasksError: boolean; risksError: boolean };
 type ProjectAttention = { project: Project; task: Task; days: number };
-type ManagementStatus = "Indisponível" | "Sem planejamento" | "Crítico" | "Atenção" | "Em dia";
-function managementStatus(info: { incomplete: boolean; total: number; delayed: number; soon: number; risks: Risk[]; unassigned: number }): ManagementStatus {
-  if (info.incomplete) return "Indisponível";
-  if (info.total === 0) return "Sem planejamento";
-  if (info.delayed > 0 || info.risks.some(r => openRisk(r) && /cr[ií]tic[oa]|muito alto/i.test(r.impact || ""))) return "Crítico";
-  if (info.soon > 0 || info.unassigned > 0 || info.risks.some(openRisk)) return "Atenção";
-  return "Em dia";
-}
 const managementTone: Record<ManagementStatus, string> = {
   "Indisponível": "bg-(--bg-muted) text-(--text-secondary)",
-  "Sem planejamento": "bg-(--warning-soft) text-(--warning)",
+  "Sem planejamento": "bg-(--bg-muted) text-(--text-secondary)",
+  "Avaliação incompleta": "bg-(--bg-muted) text-(--text-secondary)",
   "Crítico": "bg-(--danger-soft) text-(--danger)",
-  "Atenção": "bg-(--danger-soft) text-(--danger) font-semibold border border-(--danger)",
+  "Atenção": "bg-(--warning-soft) text-(--warning)",
   "Em dia": "bg-(--success-soft) text-(--success)",
 };
 
@@ -82,6 +77,8 @@ export default function HomePage() {
   const [denied, setDenied] = useState(false);
   const [canCreate, setCanCreate] = useState(false);
   const [profileName, setProfileName] = useState<string | null>(null);
+  const [portfolioFilter, setPortfolioFilter] = useState("");
+  const [healthFilter, setHealthFilter] = useState("");
   const [referenceDate, setReferenceDate] = useState(() => dateKey(new Date()));
 
   useEffect(() => {
@@ -146,6 +143,7 @@ export default function HomePage() {
           const endpoints = [
             "/api/projects/" + encodeURIComponent(project.id) + "/tasks",
             "/api/projects/" + encodeURIComponent(project.id) + "/risks",
+            "/api/scrum?projectId=" + encodeURIComponent(project.id),
           ];
           const responses = await Promise.allSettled(endpoints.map(url =>
             fetch(url, { headers: getClientAuthHeaders(), cache: "no-store", credentials: "same-origin" })
@@ -157,7 +155,7 @@ export default function HomePage() {
           }));
           const board = parsed[0].ok && parsed[0].data?.columns ? parsed[0].data as Board : null;
           const risks = parsed[1].ok && Array.isArray(parsed[1].data) ? parsed[1].data as Risk[] : [];
-          return [project.id, { board, risks, tasksError: !board, risksError: !parsed[1].ok || !Array.isArray(parsed[1].data) }] as const;
+          return [project.id, { board, risks, tasksError: !board, risksError: !parsed[1].ok || !Array.isArray(parsed[1].data), sprints: Array.isArray(parsed[2]?.data?.sprints)?parsed[2].data.sprints as SprintPlan[]:[], sprintError: !parsed[2]?.ok || !Array.isArray(parsed[2]?.data?.sprints) }] as const;
         }));
         if (live) setDetails(Object.fromEntries(entries));
       } catch (cause) {
@@ -198,8 +196,8 @@ export default function HomePage() {
       }
       const unassigned = open.filter(task => !task.responsible?.trim()).length;
       const incomplete = !detail || detail.tasksError || detail.risksError;
-      const health = managementStatus({ incomplete, total: cards.length, delayed: delayed.length, soon: soon.length, risks: detail?.risks ?? [], unassigned });
-      return { project, risks: openRisks, delayed: delayed.length, soon: soon.length, open: open.length, unassigned, incomplete, health };
+      const health = managementStatus({ incomplete, total: cards.length, delayed: delayed.length, soon: soon.length, risks: detail?.risks ?? [], unassigned, undated:open.filter(t=>!dueKey(t.dueDate)).length });
+      return { project, risks: openRisks, delayed: delayed.length, soon: soon.length, open: open.length, unassigned, incomplete, health, total: cards.length, completed: cards.length - open.length, tasksError: !detail || detail.tasksError, risksError: !detail || detail.risksError, nextDue: open.map(t => dueKey(t.dueDate)).filter((d): d is string => d !== null).sort()[0] ?? null };
     });
     attention.sort((a,b) => a.days - b.days);
     return { risky, overdue, dueSoon, attention: attention.slice(0, 6), summaries };
@@ -210,81 +208,57 @@ export default function HomePage() {
     <p className="mt-3 text-sm">Sua identidade foi autenticada, mas a autorização para acessar os dados da empresa não foi confirmada. Consulte os vínculos locais e o Access Management Service.</p>
   </section>;
 
+  const visible = analysis.summaries.filter(({project,health}) => (!healthFilter || health === healthFilter) && (project.name + " " + (project.clientName || "")).toLocaleLowerCase().includes(portfolioFilter.toLocaleLowerCase()));
+  const healthCounts = (["Em dia","Atenção","Crítico","Sem planejamento","Avaliação incompleta","Indisponível"] as ManagementStatus[]).map(label=>({label,count:analysis.summaries.filter(p=>p.health===label).length}));
+  const clientsCount = Object.entries(active.reduce<Record<string,number>>((acc,p)=>{const name=p.clientName||"Sem cliente";acc[name]=(acc[name]||0)+1;return acc},{})).sort((a,b)=>b[1]-a[1]);
+  const plans=active.flatMap(p=>(details[p.id]?.sprints??[]).filter(s=>/^\d{4}-\d{2}-\d{2}$/.test(s.start_date)&&/^\d{4}-\d{2}-\d{2}$/.test(s.end_date)&&s.end_date>=s.start_date));
+  const dates=plans.flatMap(p=>[p.start_date,p.end_date]).sort();
+  const start=dates[0]??"",end=dates[dates.length-1]??"";
+  const span=start&&end?Math.max(1,daysUntil(end,start)+1):1;
+  let offset=0;
+  const ring=healthCounts.map(h=>{const color=h.label==="Em dia"?"#15966c":h.label==="Atenção"?"#f59e0b":h.label==="Crítico"?"#dc2626":"#94a3b8";const from=offset;offset+=active.length?h.count/active.length*100:0;return color+" "+from+"% "+offset+"%"}).join(",");
   return <section className="space-y-4">
-    <header className="rounded-xl border border-(--border) bg-(--bg-surface) p-5">
-      <p className="text-xs font-semibold uppercase tracking-widest text-(--accent)">Visão geral da empresa</p>
-      <h2 className="mt-2 text-2xl font-semibold text-(--text-primary)">{greeting()}{firstName(profileName || auth.user?.user_metadata?.full_name || auth.user?.user_metadata?.name) ? ", " + firstName(profileName || auth.user?.user_metadata?.full_name || auth.user?.user_metadata?.name) : ""}</h2>
-      <p className="mt-2 text-[13px] text-(--text-secondary)">{loading ? "Carregando indicadores dos projetos..." : error ? "Indicadores indisponíveis." : active.length + " " + plural(active.length, "projeto ativo", "projetos ativos") + " em acompanhamento."}</p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {canCreate && <Link className="workspace-button-primary rounded-lg px-3 py-2 text-[13px]" href="/projects">Criar projeto</Link>}
-        {canCreate && <Link className="rounded-lg border border-(--border) px-3 py-2 text-[13px]" href="/clients">Criar cliente</Link>}
-        <Link className="rounded-lg border border-(--border) px-3 py-2 text-[13px]" href="/projects">Artefatos</Link>
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-(--border) bg-(--bg-surface) p-4">
+      <div><p className="text-xs font-medium text-(--text-secondary)">Visão geral da empresa</p>
+      <h1 className="mt-1 text-2xl font-medium">{greeting()}{firstName(profileName || auth.user?.user_metadata?.full_name || auth.user?.user_metadata?.name) ? ", " + firstName(profileName || auth.user?.user_metadata?.full_name || auth.user?.user_metadata?.name) : ""}</h1>
+      <p className="mt-1 text-sm text-(--text-secondary)">Acompanhe o portfólio e identifique onde atuar.</p></div>
+      <div className="flex flex-wrap gap-2">
+        {canCreate && <Link href="/projects?tab=project" className="workspace-button-primary">Criar projeto</Link>}
+        {canCreate && <Link href="/clients" className="workspace-button-secondary">Criar cliente</Link>}
+        <Link href="/voice" className="workspace-button-secondary">Voice Room</Link>
       </div>
     </header>
-
-    <nav aria-label="Acessos operacionais" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {[
-        {href:"/projects",title:"Projetos",description:"Visão geral, riscos e decisões"},
-        {href:"/clients",title:"Clientes",description:"Cadastros e vínculos"},
-        {href:"/scrum",title:"Scrum",description:"Sprints e planejamento"},
-        {href:"/activities",title:"Atividades",description:"Kanban e prioridades"},
-        {href:"/decisions",title:"Decisões",description:"Governança e histórico"},
-      ].map(action=><Link key={action.href} href={action.href}
-        className="workspace-card p-4 transition-colors hover:border-(--accent)">
-        <h3 className="text-sm font-semibold text-(--text-primary)">{action.title}</h3>
-        <p className="mt-1 text-xs text-(--text-secondary)">{action.description}</p>
-      </Link>)}
-    </nav>
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--border-strong) bg-(--bg-elevated) px-4 py-3">
-      <div><p className="text-[13px] font-medium text-(--accent-strong)">Voice Room disponível</p><p className="text-[13px] text-(--brand-ink)">Converse com o Kairos sobre o projeto selecionado em tempo real.</p></div>
-      <Link href="/voice" className="workspace-button-primary rounded-lg px-3 py-2 text-[13px]">Abrir</Link>
-    </div>
-
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <Metric label="Projetos" value={loading || error ? "–" : projects.length} detail="Projetos cadastrados" />
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Metric label="Riscos em aberto" value={loading || error || unavailable ? "–" : analysis.summaries.reduce((n,p)=>n+p.risks,0)} detail="Nos projetos ativos" />
       <Metric label="Ativos" value={loading || error ? "–" : active.length} detail="Projetos em operação" />
-      <Metric label="Em risco" value={loading || error || unavailable ? "–" : analysis.risky} detail={unavailable ? "Dados incompletos, revise os quadros" : "Projetos com riscos abertos"} warning={!unavailable && analysis.risky > 0} />
-      <Metric label="Tarefas atrasadas" value={loading || error || unavailable ? "–" : analysis.overdue} detail={unavailable ? "Dados incompletos, revise os quadros" : "Atividades vencidas não concluídas"} warning={!unavailable && analysis.overdue > 0} />
+      <Metric label="Com riscos abertos" value={loading || error || unavailable ? "–" : analysis.risky} detail="Projetos com riscos abertos" warning={!unavailable && analysis.risky>0}/>
+      <Metric label="Tarefas atrasadas" value={loading || error || unavailable ? "–" : analysis.overdue} detail="Atividades vencidas" warning={!unavailable && analysis.overdue>0}/>
     </div>
-
-    {error && <div role="alert" className="rounded-xl border border-(--border) bg-(--bg-surface) p-4 text-sm text-(--danger)">{error}</div>}
-    {!error && !loading && unavailable && <div role="status" className="rounded-xl border border-(--border) bg-(--bg-surface) p-3 text-[13px] text-(--warning)">Nem todos os quadros ou riscos puderam ser consultados. Valores ausentes não são considerados zero.</div>}
-
-    <div className="grid gap-3 lg:grid-cols-2">
-      <article className="rounded-xl border border-(--border) bg-(--bg-surface) p-4">
-        <div className="flex items-center justify-between gap-2"><h3 className="font-medium text-(--text-primary)">Pendências que exigem atenção</h3><Link href="/activities" className="card-link">Abrir Kanban</Link></div>
-        {loading ? <p className="mt-4 text-sm">Consultando atividades...</p> : analysis.attention.length ? <div className="mt-3 divide-y divide-(--border)">
-          {analysis.attention.map(({ project, task, days }) => <div key={project.id + ":" + task.id} className="py-3">
-            <p className="text-[13px] font-medium text-(--text-primary)">{task.title}</p>
-            <p className="mt-1 text-[12px] text-(--text-secondary)">{project.name} · {days < 0 ? "Atrasada há " + Math.abs(days) + " dia(s)" : days === 0 ? "Vence hoje" : "Vence em " + days + " dia(s)"}</p>
-          </div>)}
-        </div> : <p className="mt-4 text-[13px] text-(--text-secondary)">{unavailable ? "Não foi possível verificar todas as pendências." : "Nenhuma atividade vencida ou com prazo nos próximos 7 dias."}</p>}
+    {error && <p role="alert" className="workspace-card p-3 text-sm text-(--danger)">{error}</p>}
+    {!loading && unavailable && !error && <p role="status" className="workspace-card p-3 text-sm text-(--warning)">Dados parciais. Indicadores indisponíveis não são considerados zero.</p>}
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2.3fr)_minmax(280px,1fr)]">
+      <article className="workspace-card min-w-0 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-medium">Visão geral dos projetos</h2><p className="text-xs text-(--text-secondary)">Projetos ativos · progresso das atividades</p></div><Link href="/projects" className="workspace-button-secondary">Gerenciar projetos</Link></div>
+        <div className="my-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px]"><input aria-label="Buscar projeto ou cliente" placeholder="Buscar projeto ou cliente" value={portfolioFilter} onChange={e=>setPortfolioFilter(e.target.value)} className="workspace-input min-w-0 flex-1"/><select aria-label="Filtrar saúde" value={healthFilter} onChange={e=>setHealthFilter(e.target.value)} className="workspace-select"><option value="">Toda a saúde</option>{healthCounts.map(h=><option key={h.label}>{h.label}</option>)}</select></div>
+        {loading ? <p className="py-6 text-sm">Carregando projetos...</p> : !visible.length ? <p className="py-6 text-sm text-(--text-secondary)">Nenhum projeto ativo corresponde à seleção.</p> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-(--border) text-xs text-(--text-secondary)"><tr>{["Projeto / cliente","Saúde","Progresso","Riscos","Próximo prazo"].map(h=><th key={h} scope="col" className="px-2 py-3 font-medium">{h}</th>)}</tr></thead><tbody className="divide-y divide-(--border)">{visible.map(p=>{const progress=p.tasksError||!p.total?null:Math.round(p.completed*100/p.total);return <tr key={p.project.id} className="hover:bg-(--bg-muted)"><td className="min-w-[190px] px-2 py-4"><Link href={"/projects?projectId="+encodeURIComponent(p.project.id)} className="font-medium hover:underline">{p.project.name}</Link><p className="mt-1 text-xs text-(--text-secondary)">{p.project.clientName||"Sem cliente"}</p></td><td className="px-2 py-4"><span className={"inline-block whitespace-nowrap rounded-full px-2 py-1 text-xs "+managementTone[p.health]}>{p.health}</span></td><td className="min-w-[100px] px-2 py-4">{progress===null?<span className="text-xs text-(--text-secondary)">–</span>:<><div className="flex items-center gap-2"><div role="progressbar" aria-label={"Progresso de atividades de "+p.project.name} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} className="h-2 w-20 overflow-hidden rounded-full bg-(--bg-muted)"><div className="h-full rounded-full bg-blue-600" style={{width:progress+"%"}}/></div><span className="tabular-nums">{progress}%</span></div><p className="mt-1 text-xs text-(--text-secondary)">{p.completed}/{p.total} atividades</p></>}</td><td className="px-2 py-4 tabular-nums">{p.risksError?"–":p.risks}</td><td className="whitespace-nowrap px-2 py-4 tabular-nums text-(--text-secondary)">{p.tasksError?"–":p.nextDue?p.nextDue.split("-").reverse().join("/"):"Sem prazo"}</td></tr>})}</tbody></table></div>}
+        <p className="mt-3 text-xs text-(--text-secondary)">Progresso = atividades concluídas / cadastradas. Não equivale ao avanço físico do escopo.</p>
       </article>
-      <article className="rounded-xl border border-(--border) bg-(--bg-surface) p-4">
-        <div className="flex items-center justify-between gap-2"><h3 className="font-medium text-(--text-primary)">Próximos prazos</h3><Link href="/activities" className="card-link">Ver atividades</Link></div>
-        <p className="mt-4 text-[28px] font-medium text-(--text-primary)">{loading || error || unavailable ? "–" : analysis.dueSoon}</p>
-        <p className="mt-1 text-[13px] text-(--text-secondary)">Atividades abertas que vencem em até 7 dias, incluindo hoje.</p>
-        <p className="mt-4 text-[13px] text-(--text-tertiary)">Os prazos são calculados pela data de vencimento registrada no Kanban, não pela data de criação do projeto.</p>
+      <div className="grid gap-3">
+        <article className="workspace-card p-4"><h2 className="text-base font-medium">Saúde do portfólio</h2><p className="mt-1 text-xs text-(--text-secondary)">Classificação dos projetos ativos</p>
+        <div className="mt-3 flex items-center justify-center"><div role="img" aria-label="Distribuição da saúde dos projetos ativos" className="grid h-24 w-24 place-items-center rounded-full" style={{background:active.length&&!loading&&!error?"conic-gradient("+ring+")":"var(--bg-muted)"}}><div className="grid h-[72px] w-[72px] place-content-center rounded-full bg-(--bg-surface) text-center"><strong className="text-2xl tabular-nums">{loading||error?"–":active.length}</strong><span className="text-xs text-(--text-secondary)">Projetos</span></div></div></div><div className="mt-4 space-y-2">{healthCounts.map(h=><button key={h.label} type="button" aria-pressed={healthFilter===h.label} onClick={()=>setHealthFilter(healthFilter===h.label?"":h.label)} className="block w-full text-left hover:bg-(--bg-muted)"><div className="flex items-center justify-between gap-2 text-sm"><span className="flex items-center gap-2"><span className={"h-2.5 w-2.5 rounded-full "+(h.label==="Em dia"?"bg-emerald-600":h.label==="Crítico"?"bg-red-600":h.label==="Atenção"?"bg-amber-500":"bg-slate-400")}/>{h.label}</span><span className="tabular-nums">{loading?"–":h.count}</span></div></button>)}</div></article>
+        <article className="workspace-card p-4"><h2 className="text-base font-medium">Próximos 7 dias</h2><p className="mt-2 text-3xl tabular-nums">{loading||error||unavailable?"–":analysis.dueSoon}</p><p className="text-xs text-(--text-secondary)">Atividades abertas com vencimento</p><Link href="/activities" className="mt-3 inline-block text-sm text-(--accent)">Ver atividades</Link></article>
+      </div>
+    </div>
+    <div className="grid items-start gap-3 lg:grid-cols-[minmax(240px,1fr)_minmax(0,2.3fr)]">
+      <article className="workspace-card p-4"><h2 className="text-base font-medium">Projetos por cliente</h2><div className="mt-3 space-y-3">{clientsCount.map(([name,count])=><div key={name}><div className="flex justify-between gap-2 text-sm"><span>{name}</span><span>{count}</span></div><div className="mt-1 h-2 rounded-full bg-(--bg-muted)"><div className="h-full rounded-full bg-slate-500" style={{width:count/Math.max(active.length,1)*100+"%"}}/></div></div>)}{!clientsCount.length&&<p className="text-sm text-(--text-secondary)">Sem projetos ativos.</p>}</div></article>
+      <article className="workspace-card min-w-0 p-4"><h2 className="text-base font-medium">Roadmap de Sprints</h2><p className="mt-1 text-xs text-(--text-secondary)">Datas registradas no Scrum. Não representam a linha de base do projeto.</p>
+      {start&&<div className="mt-3 flex justify-between text-xs text-(--text-secondary)">{Array.from({length:5},(_,i)=>new Date(Date.parse(start+"T12:00:00Z")+Math.round((span-1)*i/4)*86400000).toLocaleDateString("pt-BR",{day:"2-digit",month:"short",year:"2-digit",timeZone:"UTC"})).map((label,i)=><span key={i}>{label}</span>)}</div>}
+      <div className="mt-3 space-y-2">{active.map(p=>{const list=(details[p.id]?.sprints??[]).filter(s=>plans.includes(s));return <details key={p.id} className="rounded-lg border border-(--border) p-2" open={list.length>0?undefined:false}><summary className="cursor-pointer text-sm font-medium">{p.name} <span className="text-xs text-(--text-secondary)">· {loading?"Carregando":details[p.id]?.sprintError?"Indisponível":list.length?list.length+" Sprints":"Sem Sprints com datas"}</span><div className="relative mt-2 h-5 rounded bg-(--bg-muted)">{list.map(s=><span key={s.id} title={s.name+" · "+s.start_date+" a "+s.end_date} className="absolute h-full rounded border border-white bg-blue-600" style={{left:daysUntil(s.start_date,start)/span*100+"%",width:(daysUntil(s.end_date,s.start_date)+1)/span*100+"%"}}/>)}</div></summary>{list.map(s=><div key={s.id} className="mt-2 grid gap-1 sm:grid-cols-[minmax(100px,1fr)_2fr]"><Link href={"/scrum?projectId="+encodeURIComponent(p.id)+"&sprintId="+encodeURIComponent(s.id)} className="truncate text-xs hover:underline" title={s.name}>{s.name}</Link><div className="relative h-5 rounded bg-(--bg-muted)" title={s.start_date+" a "+s.end_date}><div className="absolute h-full rounded bg-blue-600" style={{left:daysUntil(s.start_date,start)/span*100+"%",width:(daysUntil(s.end_date,s.start_date)+1)/span*100+"%"}}/></div></div>)}</details>})}</div>
       </article>
     </div>
-
-    <article className="rounded-xl border border-(--border) bg-(--bg-surface) p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium text-(--text-primary)">Projetos em acompanhamento</h3><Link href="/projects" className="card-link">Ver todos</Link></div>
-      {loading ? <p className="mt-4 text-[13px]">Carregando projetos...</p> : active.length === 0 ? <p className="mt-4 text-[13px] text-(--text-secondary)">Nenhum projeto ativo cadastrado.</p> : <div className="mt-3 divide-y divide-(--border)">
-        {analysis.summaries.map(({ project, risks, delayed, soon, open, unassigned, incomplete, health }) => <div key={project.id} className="py-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[13px] font-medium text-(--text-primary)">{project.name}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={["rounded-full px-3 py-1 text-[12px]", managementTone[health]] .join(" ")}>{health}</span>
-              <span className="rounded-full bg-(--success-soft) px-3 py-1 text-[12px] text-(--success)">Ativo</span>
-              <Link href={"/projects?projectId=" + encodeURIComponent(project.id)} className="rounded-lg border border-(--border) bg-(--bg-surface) px-3 py-2 text-[12px] font-medium text-(--text-primary) hover:bg-(--bg-muted)" aria-label={"Abrir projeto " + project.name}>Abrir projeto</Link>
-            </div>
-          </div>
-          <p className="mt-1 text-[12px] text-(--text-secondary)">Cliente: {project.clientName || "Não vinculado"}</p>
-          <p className="mt-2 text-[13px] text-(--text-secondary)">{project.objective || project.context || "Sem objetivo definido."}</p>
-          <p className="mt-2 text-[12px] text-(--text-tertiary)">{incomplete ? "Indicadores parcialmente indisponíveis" : open + " abertas · " + delayed + " atrasadas · " + soon + " vencem em 7 dias · " + risks + " riscos abertos · " + unassigned + " sem responsável"}</p>
-        </div>)}
-      </div>}
+    <article className="workspace-card p-4"><div className="flex items-center justify-between gap-2"><h2 className="text-lg font-medium">Pendências prioritárias</h2><Link href="/activities" className="workspace-button-secondary">Abrir Kanban</Link></div>
+      {loading?<p className="mt-3 text-sm">Consultando atividades...</p>:analysis.attention.length?<div className="mt-3 divide-y divide-(--border)">{analysis.attention.map(({project,task,days})=><div key={project.id+":"+task.id} className="flex flex-wrap items-center justify-between gap-2 py-3"><div><p className="text-sm font-medium">{task.title}</p><p className="text-xs text-(--text-secondary)">{project.name}</p></div><span className={days<0?"text-sm text-(--danger)":"text-sm text-(--text-secondary)"}>{days<0?"Atrasada há "+Math.abs(days)+" dia(s)":days===0?"Vence hoje":"Vence em "+days+" dia(s)"}</span></div>)}</div>:<p className="mt-3 text-sm text-(--text-secondary)">{unavailable?"Não foi possível verificar todas as pendências.":"Nenhuma atividade vencida ou com prazo nos próximos 7 dias."}</p>}
     </article>
+    <nav aria-label="Acessos operacionais" className="flex flex-wrap gap-2">{[{href:"/projects",title:"Projetos e artefatos"},{href:"/clients",title:"Clientes"},{href:"/scrum",title:"Scrum"},{href:"/activities",title:"Atividades"},{href:"/decisions",title:"Decisões"}].map(a=><Link key={a.href} href={a.href} className="workspace-button-secondary">{a.title}</Link>)}</nav>
   </section>;
 }

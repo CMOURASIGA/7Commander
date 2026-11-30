@@ -25,3 +25,18 @@ jobs:
       - run: npm run test:unit
       - run: npm run skills:eval
       - run: npm run build
+
+  responsive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/e2e/responsive-workspaces.spec.ts --retries=0

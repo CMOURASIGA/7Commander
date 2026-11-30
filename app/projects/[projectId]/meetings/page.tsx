@@ -110,7 +110,7 @@ export default function ProjectMeetings(){
  const selected=compareIds.map(id=>meetings.find(m=>m.id===id)).filter((m):m is Meeting=>Boolean(m));
  const compareFields:[keyof Meeting,string][]=[["commitments","Compromissos"],["pending_items","Pendências"],["risks","Riscos e impedimentos"],["decisions","Decisões"]];
  return <main className="space-y-5">
-  <header className="flex flex-wrap items-start justify-between gap-3">
+  <header className="workspace-card flex flex-wrap items-center justify-between gap-3 p-4">
    <div><Link className="text-sm underline text-(--accent)" href={"/projects?projectId="+encodeURIComponent(projectId)}>Voltar ao projeto</Link>
     <h1 className="mt-2 text-2xl font-semibold">Reuniões do projeto</h1>
     <p className="mt-1 text-sm text-(--text-secondary)">Registros estruturados, compromissos e rastreabilidade com origem preservada. Não presume entregas concluídas.</p></div>
@@ -133,17 +133,17 @@ export default function ProjectMeetings(){
    <p className="text-xs text-(--text-secondary)">A reunião é armazenada como registro gerencial. Apenas ações confirmadas devem ser encaminhadas para o Kanban ou Scrum.</p>
    <button className="workspace-button-primary px-4 py-2" disabled={saving||!form.title.trim()||!form.heldAt} onClick={()=>void save()}>{saving?"Salvando...":"Salvar reunião"}</button>
   </section>}
-  <section className="workspace-card space-y-3 p-5">
-   <h2 className="font-semibold">Comparar acompanhamentos</h2>
+  <details className="workspace-card space-y-3 p-3">
+   <summary className="cursor-pointer font-medium">Comparar acompanhamentos</summary>
    <p className="text-sm text-(--text-secondary)">Selecione duas reuniões. A comparação apresenta os registros originais lado a lado, sem interpretar automaticamente um compromisso como entregue.</p>
    <div className="grid gap-3 sm:grid-cols-2">{[0,1].map(index=><label key={index} className="text-sm">Reunião {index+1}
     <select className="workspace-select mt-1 w-full" value={compareIds[index]??""} onChange={e=>setCompareIds(prev=>{const copy=[prev[0]??"",prev[1]??""];copy[index]=e.target.value;return copy})}>
      <option value="">Selecione</option>{meetings.map(meeting=><option key={meeting.id} value={meeting.id}>{new Date(meeting.held_at).toLocaleDateString("pt-BR")} · {meeting.title}</option>)}
     </select></label>)}</div>
    {selected.length===2&&compareIds[0]!==compareIds[1]&&<div className="space-y-4">{compareFields.map(([key,label])=><div key={String(key)} className="rounded-lg border border-(--border) p-3"><h3 className="mb-2 text-sm font-semibold">{label}</h3><div className="grid gap-3 sm:grid-cols-2">{selected.map(m=><div key={m.id} className="text-sm"><p className="mb-1 font-medium">{new Date(m.held_at).toLocaleDateString("pt-BR")}</p><MarkdownContent content={String(m[key]||"Não informado.")}/></div>)}</div></div>)}</div>}
-  </section>
-  {!readOnly&&!checking&&meetings.length>0&&<section className="workspace-card space-y-3 p-5">
-   <h2 className="font-semibold">Vincular registro já existente</h2>
+  </details>
+  {!readOnly&&!checking&&meetings.length>0&&<details className="workspace-card space-y-3 p-3">
+   <summary className="cursor-pointer font-medium">Vincular registro já existente</summary>
    <p className="text-xs text-(--text-secondary)">O vínculo exige um registro do mesmo projeto e não cria cópias. Selecione um registro autorizado. Os identificadores internos não aparecem na interface.</p>
    <div className="grid gap-3 sm:grid-cols-3">
     <select aria-label="Reunião" className="workspace-select" value={linkForm.meetingId} onChange={e=>setLinkForm(f=>({...f,meetingId:e.target.value}))}><option value="">Reunião</option>{meetings.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}</select>
@@ -151,8 +151,8 @@ export default function ProjectMeetings(){
     <select aria-label="Registro existente" className="workspace-select" disabled={recordsLoading} value={linkForm.recordId} onChange={e=>setLinkForm(f=>({...f,recordId:e.target.value}))}><option value="">{recordsLoading?"Consultando registros...":"Selecione o registro"}</option>{availableRecords.map(record=><option key={record.id} value={record.id}>{record.title}</option>)}</select>
    </div>
    <button className="workspace-button-secondary px-4 py-2 text-sm" disabled={linking||!linkForm.meetingId||!linkForm.recordId.trim()} onClick={()=>void linkExisting()}>{linking?"Vinculando...":"Vincular"}</button>
-  </section>}
-  <section className="workspace-card p-5">
+  </details>}
+  <section className="workspace-card p-4">
    <h2 className="font-semibold">Timeline de acompanhamento</h2>
    <p className="mt-1 text-sm text-(--text-secondary)">Somente acontecimentos e vínculos registrados. Não representa comprovação automática de entrega ou conclusão.</p>
    <ol className="mt-4 space-y-4 border-l-2 border-(--border) pl-5">
@@ -160,7 +160,7 @@ export default function ProjectMeetings(){
      <span className="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-(--accent)"/>
      <p className="text-xs text-(--text-secondary)">{new Date(meeting.held_at).toLocaleString("pt-BR")}</p>
      <h3 className="font-semibold">{meeting.title}</h3>
-     <div className="mt-1 text-sm"><MarkdownContent content={meeting.summary||"Registro criado sem resumo."}/></div>
+     <details className="mt-1 text-sm"><summary className="cursor-pointer text-(--accent)">Consultar resumo</summary><MarkdownContent content={meeting.summary||"Registro criado sem resumo."}/></details>
      {meeting.links.length>0&&<div className="mt-2 flex flex-wrap gap-2">{meeting.links.map((link,index)=>{
        const textLabel=({decision:"Decisão",risk:"Risco",story:"User Story",task:"Atividade",scrum_task:"Task de US",sprint:"Sprint",knowledge:"Conhecimento"} as Record<string,string>)[link.record_type]||"Registro";
        const target=link.record_type==="story"?"/scrum/kanban?projectId="+encodeURIComponent(projectId)+"&storyId="+encodeURIComponent(link.record_id)
@@ -178,10 +178,10 @@ export default function ProjectMeetings(){
   <section className="space-y-3"><h2 className="font-semibold">Histórico de reuniões</h2>
    {loading?<p>Carregando registros...</p>:meetings.length===0?<p className="text-sm text-(--text-secondary)">Nenhuma reunião cadastrada para este projeto.</p>:meetings.map(m=><article key={m.id} className="workspace-card p-4">
     <div className="flex flex-wrap justify-between gap-2"><h3 className="font-semibold">{m.title}</h3><span className="text-sm text-(--text-secondary)">{new Date(m.held_at).toLocaleString("pt-BR")}</span></div>
-    <div className="mt-2 text-sm"><MarkdownContent content={m.summary||"Sem resumo."}/></div>
+    <p className="mt-1 text-xs text-(--text-secondary)">{m.links.length} vínculos registrados</p>
     <details className="mt-3"><summary className="cursor-pointer text-sm font-medium text-(--accent)">Ver registro completo e vínculos</summary>
      <div className="mt-3 space-y-3">{([
-      ["Participantes",m.participants],["Objetivo",m.objective],["Avanços",m.advances],
+      ["Resumo",m.summary],["Participantes",m.participants],["Objetivo",m.objective],["Avanços",m.advances],
       ["Decisões",m.decisions],["Compromissos",m.commitments],["Pendências",m.pending_items],
       ["Riscos",m.risks],["Próximo acompanhamento",m.next_follow_up?new Date(m.next_follow_up).toLocaleString("pt-BR"):""]
      ] as [string,string][]).map(([label,content])=><section key={label}><h4 className="text-xs font-semibold">{label}</h4><MarkdownContent content={content||"Não informado."}/></section>)}
