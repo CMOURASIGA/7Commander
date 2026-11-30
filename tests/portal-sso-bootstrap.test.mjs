@@ -16,6 +16,6 @@ test("first-login JIT uses centrally verified per-company entitlement, not membe
   assert.doesNotMatch(exchange, /\/api\/v1\/authorization\/memberships/);
   assert.match(exchange, /checkCentralProductAccess\(/);
   assert.match(exchange, /entitlement\.identityId !== identityId/);
-  assert.match(exchange, /entitlement\.roleCodes\[0\] !== "VIEWER"/);
+  assert.match(exchange, /entitlement\.roleCodes\.length !== 1 \|\| !\["VIEWER","MEMBER","ADMIN"\]\.includes\(entitlement\.roleCodes\[0\]\)/);
   assert.match(exchange, /\.eq\("status","ACTIVE"\)\.limit\(51\)/);
 });
