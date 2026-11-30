@@ -15,7 +15,7 @@ for(const [width,height] of sizes){
   await expect(page.getByRole("heading",{name:"Roadmap de Sprints"})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
   await page.goto("/scrum");
-  await expect(page.getByRole("heading",{name:"Scrum e Sprints",exact:true})).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading",{name:"Scrum e Sprints",exact:true})).toBeVisible();
   await expect(page.getByText("Saúde da Sprint",{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
   await page.getByRole("button",{name:/Criar Sprint/}).first().click();
