@@ -19,6 +19,6 @@ test('server-to-server revocation POST bypasses only local-session middleware', 
   const account=read('app/api/integrations/7service/account-status/route.ts');
   assert.match(account,/timingSafeEqual/);
   assert.match(account,/CHECK_ACCOUNTS/);
-  assert.doesNotMatch(account,/\.update\(|\.insert\(|\.delete\(/);
+  assert.doesNotMatch(account.replace(/createHmac\('sha256', secret\)\.update\([^\n]*?\)\.digest\(\)/g,''),/\.(?:update|insert|delete|upsert|rpc)\(/);
   assert.match(endpoint, /data\.productCode !== 'COMMANDER7'/);
 });
