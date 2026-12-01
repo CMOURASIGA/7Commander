@@ -1,5 +1,5 @@
 /** Shared, deterministic timeline for internal report exports. Dates are calendar days. */
-type TimelineSprint={id:string;name:string;status:string;start_date:string;end_date:string};
+type TimelineSprint={id:string;name:string;status:string;start_date:string;end_date:string;stories?:number;closed?:number};
 type TimelineStory={sprint_id:string|null;title:string;workflow_stage:string;due_date?:string|null;start_date?:string|null;actual_end_date?:string|null;blocked?:boolean};
 const escape=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const day=(v?:string|null)=>{const s=v?.slice(0,10)||"";return /^\d{4}-\d{2}-\d{2}$/.test(s)?Date.parse(s+"T00:00:00Z")/86400000:NaN;};
@@ -18,7 +18,7 @@ export function projectTimelineHtml(sprints:TimelineSprint[],stories:TimelineSto
  const axis='<div style="display:flex;justify-content:space-between;font-size:10px;color:#536c85;margin:8px 0">'+ticks.map(d=>'<span>'+fmt(d).slice(0,5)+'</span>').join("")+'</div>';
  const rows=valid.map(s=>{
   const a=day(s.start_date),b=day(s.end_date),items=stories.filter(x=>x.sprint_id===s.id),done=items.filter(x=>x.workflow_stage==="closed").length;
-  const complete=s.status==="closed"||(items.length>0&&done===items.length);
+  const complete=s.status==="closed"||(!compact&&items.length>0&&done===items.length);
   const deliveredLate=items.some(x=>x.workflow_stage==="closed"&&Number.isFinite(day(x.actual_end_date))&&day(x.actual_end_date)>b);
   const state=complete?(done<items.length?"Encerrada com pendências":deliveredLate?"Concluída com atraso":"Concluída"):b<now?"Prazo vencido":s.status==="active"?"Em execução":"Planejada";
   const color=complete?"178c72":b<now?"b94a48":s.status==="active"?"ce861a":"5385bb";
