@@ -33,6 +33,10 @@ type ProjectRowExtended = ProjectRowBase & {
   contexto?: string | null;
   objetivo?: string | null;
   stakeholders?: string | null;
+  planned_start_date?:string|null;
+  go_live_planned?:string|null;
+  go_live_revised?:string|null;
+  go_live_actual?:string|null;
   maturidade?: string | null;
   ativo?: boolean | null;
   clients?: { nome?: string | null } | Array<{ nome?: string | null }> | null;
@@ -85,6 +89,10 @@ function mapProjectRow(row: ProjectRowExtended): ProjectRecord {
     objective: row.objetivo ?? "",
     stakeholders: row.stakeholders ?? "",
     maturity: row.maturidade ?? "",
+    plannedStartDate: row.planned_start_date??null,
+    goLivePlanned: row.go_live_planned??null,
+    goLiveRevised: row.go_live_revised??null,
+    goLiveActual: row.go_live_actual??null,
     status: normalizeStatus(row.status),
     isActive: Boolean(row.ativo),
     createdAt: row.created_at,
@@ -172,7 +180,7 @@ async function listProjectsWithAccessFilter(params: {
   let query = params.extended
     ? supabase
       .from("projects")
-      .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, clients(nome)")
+      .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, planned_start_date, go_live_planned, go_live_revised, go_live_actual, clients(nome)")
       .order("created_at", { ascending: false })
       .limit(200)
     : supabase
@@ -333,7 +341,7 @@ async function createProjectExtended(input: CreateProjectInput): Promise<Project
       status: normalizeStatus(input.status),
       ativo: Boolean(input.isActive),
     })
-    .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, clients(nome)")
+    .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, planned_start_date, go_live_planned, go_live_revised, go_live_actual, clients(nome)")
     .single();
 
   if (inserted.error || !inserted.data) return null;
@@ -448,7 +456,7 @@ export async function setActiveProject(params: {
         .eq("id", params.projectId)
         .eq("organization_id", await projectTenantId(params.userId))
         .eq("user_id", params.userId)
-        .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, clients(nome)")
+        .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, planned_start_date, go_live_planned, go_live_revised, go_live_actual, clients(nome)")
         .single();
 
       if (!updated.error && updated.data) {
@@ -502,7 +510,7 @@ export async function getProjectById(params: {
   const db = getSupabaseServerClient();
   if (db) {
     const result = await db.from("projects")
-      .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, clients(nome)")
+      .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, planned_start_date, go_live_planned, go_live_revised, go_live_actual, clients(nome)")
       .eq("id", params.projectId).eq("user_id", params.userId).eq("organization_id", await projectTenantId(params.userId)).maybeSingle();
     if (!result.error && result.data) return mapProjectRow(result.data);
     if (isSchemaMismatchMessage(result.error?.message)) {
@@ -521,7 +529,7 @@ export async function updateProject(params: {
   userEmail?: string | null;
   projectId: string;
   patch: Partial<
-    Pick<ProjectRecord, "clientId" | "name" | "description" | "tags" | "context" | "objective" | "stakeholders" | "maturity" | "status">
+    Pick<ProjectRecord, "clientId" | "name" | "description" | "tags" | "context" | "objective" | "stakeholders" | "maturity" | "status" | "plannedStartDate" | "goLivePlanned" | "goLiveRevised" | "goLiveActual">
   >;
 }): Promise<ProjectRecord | null> {
   const current = await getProjectById({
@@ -573,6 +581,10 @@ export async function updateProject(params: {
         status?: ProjectStatus;
       } = {};
 
+      if(params.patch.plannedStartDate!==undefined) dbPatch.planned_start_date=params.patch.plannedStartDate;
+      if(params.patch.goLivePlanned!==undefined) dbPatch.go_live_planned=params.patch.goLivePlanned;
+      if(params.patch.goLiveRevised!==undefined) dbPatch.go_live_revised=params.patch.goLiveRevised;
+      if(params.patch.goLiveActual!==undefined) dbPatch.go_live_actual=params.patch.goLiveActual;
       if (nameValue !== undefined) dbPatch.nome = nameValue;
       if (descriptionValue !== undefined) dbPatch.descricao = descriptionValue;
       if (tagsValue !== undefined) dbPatch.tags = tagsValue;
@@ -594,13 +606,14 @@ export async function updateProject(params: {
       }
 
       const updated = await query
-        .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, clients(nome)")
+        .select("id, user_id, client_id, nome, descricao, status, tags, contexto, objetivo, stakeholders, maturidade, ativo, created_at, planned_start_date, go_live_planned, go_live_revised, go_live_actual, clients(nome)")
         .single();
 
       if (!updated.error && updated.data) {
         return mapProjectRow(updated.data);
       }
 
+      if (params.patch.plannedStartDate!==undefined||params.patch.goLivePlanned!==undefined||params.patch.goLiveRevised!==undefined||params.patch.goLiveActual!==undefined) throw Error(updated.error?.message||"Não foi possível salvar planejamento");
       const shouldTryLegacy = isSchemaMismatchMessage(updated.error?.message);
       if (!shouldTryLegacy) return null;
 
@@ -642,6 +655,10 @@ export async function updateProject(params: {
   const target = local.find((item) => item.id === params.projectId);
   if (!target) return null;
 
+  if(params.patch.plannedStartDate!==undefined) target.plannedStartDate=params.patch.plannedStartDate;
+  if(params.patch.goLivePlanned!==undefined) target.goLivePlanned=params.patch.goLivePlanned;
+  if(params.patch.goLiveRevised!==undefined) target.goLiveRevised=params.patch.goLiveRevised;
+  if(params.patch.goLiveActual!==undefined) target.goLiveActual=params.patch.goLiveActual;
   if (typeof params.patch.name === "string") target.name = params.patch.name.trim();
   if (params.patch.clientId !== undefined) target.clientId = params.patch.clientId?.trim() || null;
   if (typeof params.patch.description === "string") target.description = params.patch.description.trim();
