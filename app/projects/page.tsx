@@ -33,6 +33,10 @@ type ProjectSummary = {
   status: string;
   description: string;
   objective: string;
+  plannedStartDate?:string|null;
+  goLivePlanned?:string|null;
+  goLiveRevised?:string|null;
+  goLiveActual?:string|null;
   context: string;
   stakeholders: string;
   maturity: string;
@@ -251,6 +255,10 @@ export default function ProjectsPage() {
     name: "",
     description: "",
     objective: "",
+    plannedStartDate:"",
+    goLivePlanned:"",
+    goLiveRevised:"",
+    goLiveActual:"",
     context: "",
     stakeholders: "",
     maturity: "",
@@ -650,6 +658,10 @@ export default function ProjectsPage() {
           name: projectForm.name.trim(),
           description: projectForm.description.trim(),
           objective: projectForm.objective.trim(),
+          plannedStartDate:projectForm.plannedStartDate||null,
+          goLivePlanned:projectForm.goLivePlanned||null,
+          goLiveRevised:projectForm.goLiveRevised||null,
+          goLiveActual:projectForm.goLiveActual||null,
           context: projectForm.context.trim(),
           stakeholders: projectForm.stakeholders.trim(),
           maturity: projectForm.maturity.trim(),
@@ -759,6 +771,10 @@ export default function ProjectsPage() {
       name: selectedProject.name ?? "",
       description: selectedProject.description ?? "",
       objective: selectedProject.objective ?? "",
+      plannedStartDate:selectedProject.plannedStartDate||"",
+      goLivePlanned:selectedProject.goLivePlanned||"",
+      goLiveRevised:selectedProject.goLiveRevised||"",
+      goLiveActual:selectedProject.goLiveActual||"",
       context: selectedProject.context ?? "",
       stakeholders: selectedProject.stakeholders ?? "",
       maturity: selectedProject.maturity ?? "",
@@ -1122,7 +1138,7 @@ export default function ProjectsPage() {
             </p>
             {documentWriteBlocked ? <p className="text-xs text-(--text-secondary)">Somente leitura: informações disponíveis para consulta. A edição está desabilitada.</p> : null}
             <div className="flex justify-end">{!documentWriteBlocked&&<button type="button" className="workspace-button-secondary" onClick={()=>setEditProjectOpen(v=>!v)}>{editProjectOpen?"Voltar à consulta":"Editar projeto"}</button>}</div>
-            {!editProjectOpen&&<div className="grid gap-3 lg:grid-cols-2">{[["Nome",selectedProject.name],["Cliente",selectedProject.clientName],["Descrição",selectedProject.description],["Objetivo",selectedProject.objective],["Contexto",selectedProject.context],["Fase",selectedProject.maturity]].map(([label,value])=><div key={label} className="rounded-lg border border-(--border) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value||"Não informado"}</p></div>)}<div className="lg:col-span-2"><ProjectStakeholdersEditor key={"read-"+activeProjectId} value={selectedProject.stakeholders} onChange={()=>{}} readOnly={true}/></div></div>}
+            {!editProjectOpen&&<div className="grid gap-3 lg:grid-cols-2">{[["Nome",selectedProject.name],["Cliente",selectedProject.clientName],["Descrição",selectedProject.description],["Objetivo",selectedProject.objective],["Contexto",selectedProject.context],["Fase",selectedProject.maturity],["Início planejado",selectedProject.plannedStartDate],["Go Live planejado",selectedProject.goLivePlanned],["Go Live revisado",selectedProject.goLiveRevised],["Go Live realizado",selectedProject.goLiveActual]].map(([label,value])=><div key={label} className="rounded-lg border border-(--border) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value||"Não informado"}</p></div>)}<div className="lg:col-span-2"><ProjectStakeholdersEditor key={"read-"+activeProjectId} value={selectedProject.stakeholders} onChange={()=>{}} readOnly={true}/></div></div>}
             <fieldset disabled={documentWriteBlocked} className={editProjectOpen?"space-y-2":"hidden"}>
             <input
               value={projectForm.name}
@@ -1160,6 +1176,7 @@ export default function ProjectsPage() {
               placeholder="Contexto"
               className="min-h-20 w-full rounded-lg border border-(--border) px-3 py-2 text-xs outline-none focus:border-(--accent)"
             />
+            <section className="grid gap-3 rounded-lg border border-(--border) p-3 sm:grid-cols-2"><h3 className="font-semibold sm:col-span-2">Planejamento do projeto</h3><label className="text-sm">Início planejado<input type="date" className="mt-1 block w-full rounded border border-(--border) p-2" value={projectForm.plannedStartDate} onChange={e=>setProjectForm(prev=>({...prev,plannedStartDate:e.target.value}))}/></label><label className="text-sm">Go Live planejado<input type="date" className="mt-1 block w-full rounded border border-(--border) p-2" value={projectForm.goLivePlanned} onChange={e=>setProjectForm(prev=>({...prev,goLivePlanned:e.target.value}))}/></label><label className="text-sm">Go Live revisado<input type="date" className="mt-1 block w-full rounded border border-(--border) p-2" value={projectForm.goLiveRevised} onChange={e=>setProjectForm(prev=>({...prev,goLiveRevised:e.target.value}))}/></label><label className="text-sm">Go Live realizado<input type="date" className="mt-1 block w-full rounded border border-(--border) p-2" value={projectForm.goLiveActual} onChange={e=>setProjectForm(prev=>({...prev,goLiveActual:e.target.value}))}/></label></section>
             <ProjectStakeholdersEditor
               key={activeProjectId||"project"}
               value={projectForm.stakeholders}
