@@ -64,29 +64,43 @@ function meetingActionTable(items:ReportMeetingLine[]){
 function teamNextStepsHtml(value:string,stories:NonNullable<ReportData["internal"]>["stories"]=[]){
  const normalize=(v:string)=>v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
  const actions:{title:string;owner:string;due:string}[]=[];
- const add=(title:string)=>{
-  title=title.trim().replace(/^[-*•#\s]+/,"").replace(/\*\*/g,"").trim();
-  if(!title||/^[-–—\s]+$/.test(title)||/^sem linha de base histórica/i.test(title)||/^demais atividades\s*:?$/i.test(title))return;
-  const key=normalize(title);
-  const story=stories.find(st=>normalize(st.title)===key);
-  if(actions.some(a=>normalize(a.title)===key))return;
-  actions.push({title,owner:teamOwnerLabel(story?.responsible,"A definir"),due:story?.due_date?meetingDate(story.due_date):"A definir"});
+ type Draft={title:string;owner?:string;due?:string};
+ let draft:Draft|null=null, inStory=false;
+ const clean=(v:string)=>v.trim().replace(/^[-*•#\s]+/,"").replace(/\*\*/g,"").trim();
+ const fieldPattern=()=>/(?:^|[\s.;|,])(?:((?:respons[aá]ve(?:l|is)|responsabilidade|encarregado(?:s)?|owner))|((?:prazo(?:\s+(?:previsto|final))?|data\s+(?:limite|de\s+entrega)|entrega\s+prevista|vencimento)))\s*[:=–-]\s*/gi;
+ const parse=(line:string)=>{
+  const fields=Array.from(line.matchAll(fieldPattern()));
+  const title=(fields.length?line.slice(0,fields[0].index):line).trim().replace(/[\s;|,]+$/,"").trim();
+  const result:Draft={title};
+  fields.forEach((m,i)=>{const v=line.slice((m.index??0)+m[0].length,fields[i+1]?.index??line.length).trim().replace(/[\s.;|,]+$/,"").trim();if(v){if(m[1])result.owner=v;else result.due=v;}});
+  return result;
  };
- let inStory=false,heading="",hasTitle=false;
- const flush=()=>{if(inStory&&!hasTitle&&heading)add(heading);};
+ const flush=()=>{
+  if(!draft)return;
+  const d=draft;draft=null;
+  const title=clean(d.title);
+  if(!title||/^[-–—\s]+$/.test(title)||/^sem linha de base histórica/i.test(title))return;
+  const key=normalize(title),matches=stories.filter(st=>normalize(st.title)===key),story=matches.length===1?matches[0]:undefined;
+  const due=d.due||(story?.due_date?meetingDate(story.due_date):"A definir");
+  const owner=d.owner||teamOwnerLabel(story?.responsible,"A definir");
+  if(!actions.some(a=>normalize(a.title)===key&&a.owner===owner&&a.due===due))actions.push({title,owner,due});
+ };
  for(const raw of value.split(/\r?\n/)){
-  const line=raw.trim().replace(/^[-*•#\s]+/,"").replace(/\*\*/g,"").trim();
-  if(!line)continue;
-  const start=line.match(/^(?:nova\s+)?(?:user story|história de usuário)\s*\d*\s*[:–-]\s*(.+)$/i);
-  if(start){flush();inStory=true;heading=start[1];hasTitle=false;continue;}
-  if(/^demais atividades\s*:?$/i.test(line)||/^(?:próximos passos|outras ações)\s*:?$/i.test(line)){flush();inStory=false;continue;}
   if(/^[-–—]{3,}$/.test(raw.trim())){flush();inStory=false;continue;}
-  const title=line.match(/^título\s*:\s*(.+)$/i);
-  if(inStory){if(title){add(title[1]);hasTitle=true;}continue;}
-  add(line);
+  const line=clean(raw);
+  if(!line)continue;
+  if(/^(?:demais atividades|próximos passos|outras ações)\s*:?$/i.test(line)){flush();inStory=false;continue;}
+  const heading=line.match(/^(?:nova\s+)?(?:user story|história de usuário)\s*\d*\s*[:–-]\s*(.+)$/i);
+  if(heading){flush();inStory=true;draft=parse(heading[1]);continue;}
+  const title=line.match(/^(?:título|ação|atividade)\s*:\s*(.+)$/i);
+  if(title){const p=parse(title[1]);if(inStory&&draft){draft={...draft,...p};}else{flush();draft=p;}continue;}
+  const p=parse(line);
+  if(!p.title&&(p.owner||p.due)){if(draft)draft={...draft,...(p.owner?{owner:p.owner}:{}),...(p.due?{due:p.due}:{})};continue;}
+  if(inStory)continue;
+  flush();draft=p;
  }
  flush();
- return actions.length?`<div class="report-table-wrap"><table class="report-table team-action-table"><thead><tr><th>Próxima ação registrada</th><th>Responsável</th><th>Prazo</th></tr></thead><tbody>${actions.map(a=>`<tr><td>${htmlEscape(a.title)}</td><td>${htmlEscape(a.owner)}</td><td>${htmlEscape(a.due)}</td></tr>`).join("")}</tbody></table></div><p class="muted">Responsável e prazo são recuperados de US com título correspondente, quando disponíveis. Ações sem vínculo explícito permanecem a definir.</p>`:'<p class="muted">Nenhuma ação objetiva identificada no texto selecionado.</p>';
+ return actions.length?`<div class="report-table-wrap"><table class="report-table team-action-table"><thead><tr><th>Próxima ação registrada</th><th>Responsável</th><th>Prazo</th></tr></thead><tbody>${actions.map(a=>`<tr><td>${htmlEscape(a.title)}</td><td>${htmlEscape(a.owner)}</td><td>${htmlEscape(a.due)}</td></tr>`).join("")}</tbody></table></div><p class="muted">Responsável e prazo informados no texto têm prioridade. Na ausência desses dados, são consultadas US com título correspondente; campos sem informação ficam a definir.</p>`:'<p class="muted">Nenhuma ação objetiva identificada no texto selecionado.</p>';
 }
 function meetingReportSection(lines:ReportMeetingLine[]){
  const meetings=groupReportMeetings(lines);
@@ -720,8 +734,8 @@ export default function StatusReportPage() {
     </section>}
     {audience==="internal"&&<section className="workspace-card space-y-2 p-4" aria-label="Próximos passos da equipe">
       <h3 className="text-sm font-semibold">Próximos passos da Equipe</h3>
-      <p className="text-xs text-(--text-secondary)">Preencha ações acordadas e pendentes de execução. Este campo é editorial, não cria Tasks e não deve afirmar entregas concluídas sem evidência. Se ficar vazio, a seção não deve inventar próximos passos.</p>
-      <textarea rows={4} className="workspace-input w-full" placeholder="Ex.: Confirmar com a área fiscal os critérios de homologação da C01 (responsável e prazo a definir)." value={teamNextSteps} onChange={e=>setTeamNextSteps(e.target.value)}/>
+      <p className="text-xs text-(--text-secondary)">Preencha ações acordadas e pendentes de execução. Este campo é editorial, não cria Tasks e não deve afirmar entregas concluídas sem evidência. Se ficar vazio, a seção não deve inventar próximos passos. Use uma ação por linha e informe Responsável: e Prazo: quando disponíveis. Os dados explícitos têm prioridade sobre a US vinculada.</p>
+      <textarea rows={4} className="workspace-input w-full" placeholder="Ex.: Execução das sprints conforme alinhamento técnico. Responsável: Jefferson e Mathews. Prazo: 15/12/2026" value={teamNextSteps} onChange={e=>setTeamNextSteps(e.target.value)}/>
       <button type="button" className="workspace-button-secondary px-3 py-2 text-xs" onClick={()=>setTeamNextSteps("")}>Limpar próximos passos</button>
     </section>}
     {audience==="internal"&&<label className="workspace-card flex items-center gap-2 p-3 text-sm">
