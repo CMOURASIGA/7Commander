@@ -15,6 +15,10 @@ type UpdateProjectPayload = {
   objective?: string;
   stakeholders?: string;
   maturity?: string;
+  plannedStartDate?:string|null;
+  goLivePlanned?:string|null;
+  goLiveRevised?:string|null;
+  goLiveActual?:string|null;
   status?: ProjectStatus;
 };
 
@@ -60,6 +64,7 @@ export async function PATCH(
     const body = (await request.json()) as UpdateProjectPayload;
     if(typeof body.stakeholders==="string"&&!validStakeholderPayload(body.stakeholders))
       return NextResponse.json({error:"Cadastro de stakeholders inválido ou acima do limite."},{status:400});
+    for(const key of ["plannedStartDate","goLivePlanned","goLiveRevised","goLiveActual"] as const){const value=body[key];if(value!==undefined&&value!==null&&(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value+"T00:00:00Z"))||new Date(value+"T00:00:00Z").toISOString().slice(0,10)!==value))return NextResponse.json({error:"Data de planejamento inválida."},{status:400});}
     if (!isValidStatus(body.status)) {
       return NextResponse.json({ error: "Status de projeto invalido." }, { status: 400 });
     }
@@ -103,6 +108,10 @@ export async function PATCH(
         objective: body.objective,
         stakeholders: body.stakeholders,
         maturity: body.maturity,
+        plannedStartDate:body.plannedStartDate,
+        goLivePlanned:body.goLivePlanned,
+        goLiveRevised:body.goLiveRevised,
+        goLiveActual:body.goLiveActual,
         status: body.status,
       },
     });
