@@ -222,9 +222,13 @@ class DocumentComposer{
   if(this.team&&element.classList.contains("risk-plan")){const title=element.querySelector("h4")?.textContent?.trim()||"";const paragraphs=Array.from(element.querySelectorAll(":scope > p")).map(p=>p.textContent?.trim()||"");const height=14+this.wrap(title,WIDTH,9.2,true).length*9.2*1.52+paragraphs.reduce((sum,p,i)=>sum+this.wrap(p,WIDTH,i===0?8:8.7).length*(i===0?8:8.7)*1.36+4,0);if(height< PAGE_H-TOP-BOTTOM-50)this.reserve(height+6);this.rule(this.y);this.y+=5;this.paragraph(title,{size:9.2,bold:true,space:3});for(const [i,p] of paragraphs.entries())this.paragraph(p,{size:i===0?8:8.7,color:i===0?"617a91":"344a61",space:4});this.y+=3;return;}
   if(this.team&&element.classList.contains("risk-annex")&&this.y>TOP+100)this.newPage();
   if(tag==="img")return;
-  if(element.classList.contains("timeline-axis-compact")){
-   const ticks=Array.from(element.querySelectorAll("div > span")).map(el=>el.textContent||"").filter(Boolean);
-   this.reserve(55);const x=LEFT+104,w=WIDTH-104;
+  if(element.classList.contains("timeline-axis-compact")||element.classList.contains("timeline-axis")){
+   const axis=element.classList.contains("timeline-axis-compact")?element.querySelector(".timeline-axis")||element:element;
+   const compact=element.classList.contains("timeline-axis-compact")||axis.classList.contains("is-compact");
+   const ticks=Array.from(axis.querySelectorAll(".timeline-ticks > span")).map(el=>el.textContent||"").filter(Boolean);
+   this.reserve(55);const x=compact?LEFT+104:LEFT,w=compact?WIDTH-104:WIDTH;
+   const marker=axis.getAttribute("data-marker"),label=axis.getAttribute("data-label")||"";
+   if(marker!==null&&marker!==""&&label){const mx=x+w*Math.max(0,Math.min(100,Number(marker)||0))/100;const labelX=Math.max(x,Math.min(x+w-112,mx-45));this.text(labelX,this.y,label,8,true,"173a59");this.rect(mx,this.y+4,1,8,"173a59");this.y+=17;}
    ticks.forEach((t,i)=>{const p=i/Math.max(1,ticks.length-1);this.text(x+p*(w-24),this.y,t,7,false,"536c85");});
    this.y+=13;return;
   }
@@ -236,7 +240,7 @@ class DocumentComposer{
    const lines=this.wrap(label,96,8,true);const h=Math.max(25,lines.length*10+14);
    this.reserve(h);lines.forEach((line,i)=>this.text(LEFT,this.y+i*10,line,8,true));this.text(LEFT,this.y+lines.length*10,note,7,false,"536c85");
    const x=LEFT+104,w=WIDTH-104;this.rect(x,this.y+4,w,12,"edf2f6");this.rect(x+w*left/100,this.y+4,w*width/100,12,color);
-   if(element.getAttribute("data-marker"))this.rect(x+w*percent("data-marker")/100,this.y+3,1,14,"ce861a");
+   if(element.getAttribute("data-marker"))this.rect(x+w*percent("data-marker")/100,this.y+3,1,14,"173a59");
    this.y+=h;return;
   }
   if(element.classList.contains("timeline-row")){
