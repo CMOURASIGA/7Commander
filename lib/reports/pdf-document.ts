@@ -222,6 +222,16 @@ class DocumentComposer{
   if(this.team&&element.classList.contains("risk-plan")){const title=element.querySelector("h4")?.textContent?.trim()||"";const paragraphs=Array.from(element.querySelectorAll(":scope > p")).map(p=>p.textContent?.trim()||"");const height=14+this.wrap(title,WIDTH,9.2,true).length*9.2*1.52+paragraphs.reduce((sum,p,i)=>sum+this.wrap(p,WIDTH,i===0?8:8.7).length*(i===0?8:8.7)*1.36+4,0);if(height< PAGE_H-TOP-BOTTOM-50)this.reserve(height+6);this.rule(this.y);this.y+=5;this.paragraph(title,{size:9.2,bold:true,space:3});for(const [i,p] of paragraphs.entries())this.paragraph(p,{size:i===0?8:8.7,color:i===0?"617a91":"344a61",space:4});this.y+=3;return;}
   if(this.team&&element.classList.contains("risk-annex")&&this.y>TOP+100)this.newPage();
   if(tag==="img")return;
+  if(element.classList.contains("timeline-row")){
+   const label=element.querySelector(".timeline-label")?.textContent||"",note=element.querySelector(".timeline-note")?.textContent||"";
+   const percent=(key:string)=>Math.max(0,Math.min(100,Number(element.getAttribute(key))||0));
+   const left=percent("data-left"),width=Math.min(100-left,percent("data-width"));
+   const raw=element.getAttribute("data-color")||"",color=/^[0-9a-f]{6}$/i.test(raw)?raw:"5385bb";
+   this.reserve(70);this.paragraph(label,{size:9,bold:true,space:3});this.paragraph(note,{size:8,space:4});
+   this.rect(LEFT,this.y,WIDTH,10,"e4ebf1");this.rect(LEFT+WIDTH*left/100,this.y,WIDTH*width/100,10,color);
+   if(element.getAttribute("data-marker"))this.rect(LEFT+WIDTH*percent("data-marker")/100,this.y,1,10,"173a59");
+   this.y+=18;return;
+  }
   if(element.classList.contains("sprint-points-chart")){this.sprintChart(element);return;}
   if(tag==="table"){this.table(element as HTMLTableElement);return;}
   if(element.classList.contains("metrics")){this.metrics(element);return;}
