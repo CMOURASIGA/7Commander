@@ -12,6 +12,10 @@ export type ProjectRecord = {
   objective: string;
   stakeholders: string;
   maturity: string;
+  plannedStartDate?:string|null;
+  goLivePlanned?:string|null;
+  goLiveRevised?:string|null;
+  goLiveActual?:string|null;
   status: ProjectStatus;
   isActive: boolean;
   createdAt: string;
