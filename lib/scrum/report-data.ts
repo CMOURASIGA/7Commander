@@ -12,7 +12,7 @@ export type ScrumReportTask={id:string;story_id:string|null;title:string;state:s
 export type ScrumReportSprint={id:string;name:string;goal:string;status:string;start_date:string;end_date:string;stories:number;closed:number;resolved:number;active:number;blocked:number;overdue:number;points_planned:number;points_done:number;delivery_planned:number;delivery_actual:number;delivery_on_time:number;delivery_late:number};
 export type ClientReportFact={id:string;kind:"objective"|"benefit"|"deliverable"|"milestone"|"risk"|"next_step";title:string;description:string;classification:"confirmed"|"in_progress"|"hypothesis"|"ai_recommendation";due_date:string|null;source_reference?:string|null};
 export type ReportRiskAssessment={id:string;code:string;title:string;description:string;status:string;probability:number|null;impact:number|null;score:number|null;severity:"Baixo"|"Moderado"|"Alto"|"Crítico"|"Não avaliado";mitigation:string|null;owner:string|null;decisionId:string|null;taskId:string|null;lastUpdated:string|null};
-export type ReportData={clientHealth?:{classification:string;referenceDate:string;version:number};health?:ProjectHealthSnapshot;clientExecutiveComplement?:string;internalSelection?:{cards:string[];risks:string[];decisions:string[];sprints:string[];stories:string[];tasks:string[];meetings:string[]};project:{id:string;name:string};generated_at:string;scope:"current_snapshot";publicFacts?:ClientReportFact[];publicFactsAvailable?:boolean;riskAssessments?:ReportRiskAssessment[];kanban:{total:number;todo:number;doing:number;done:number;overdue:number;completed_titles:string[];items?:Array<{id:string;title:string;status:string;dueDate:string|null}>};governance:{risks_open:number;decisions_pending:number;client_risks:{title:string;status:string}[];client_decisions:{title:string;status:string}[]};scrum:{enabled:boolean;sprints:ScrumReportSprint[];backlog_stories:number;stories_total:number;tasks_total:number;tasks_done:number};internal?:{stories:ScrumReportStory[];tasks:ScrumReportTask[];meetingLines?:MeetingReportLine[];meetingSource?:"official"|"local"}};
+export type ReportData={clientHealth?:{classification:string;referenceDate:string;version:number};health?:ProjectHealthSnapshot;clientExecutiveComplement?:string;internalSelection?:{cards:string[];risks:string[];decisions:string[];sprints:string[];stories:string[];tasks:string[];meetings:string[]};project:{id:string;name:string;plannedStartDate?:string|null;goLivePlanned?:string|null;goLiveRevised?:string|null;goLiveActual?:string|null};generated_at:string;scope:"current_snapshot";publicFacts?:ClientReportFact[];publicFactsAvailable?:boolean;riskAssessments?:ReportRiskAssessment[];kanban:{total:number;todo:number;doing:number;done:number;overdue:number;completed_titles:string[];items?:Array<{id:string;title:string;status:string;dueDate:string|null;startDate?:string|null;actualStartDate?:string|null;actualEndDate?:string|null;impactsGoLive?:boolean|null;responsible?:string|null;sourceRef?:string|null}>};governance:{risks_open:number;decisions_pending:number;client_risks:{title:string;status:string}[];client_decisions:{title:string;status:string}[]};scrum:{enabled:boolean;sprints:ScrumReportSprint[];backlog_stories:number;stories_total:number;tasks_total:number;tasks_done:number};internal?:{stories:ScrumReportStory[];tasks:ScrumReportTask[];meetingLines?:MeetingReportLine[];meetingSource?:"official"|"local"}};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type DB=NonNullable<ReturnType<typeof getSupabaseServerClient>>;
 export async function getReportScope(auth:{userId:string;userEmail:string|null},projectId:string,write=false){
@@ -27,11 +27,11 @@ export async function getReportScope(auth:{userId:string;userEmail:string|null},
 }
 export async function loadReportData(db:DB,org:string,projectId:string,audience:ReportAudience):Promise<ReportData>{
  const [project,sprints,stories,tasks,kanban,risks,decisions,approvedFacts]=await Promise.all([
-  db.from("projects").select("id,nome").eq("id",projectId).eq("organization_id",org).single(),
+  db.from("projects").select("id,nome,planned_start_date,go_live_planned,go_live_revised,go_live_actual").eq("id",projectId).eq("organization_id",org).single(),
   db.from("scrum_sprints").select("id,name,goal,status,start_date,end_date").eq("project_id",projectId).eq("organization_id",org).order("start_date",{ascending:false}).limit(100),
   db.from("scrum_user_stories").select("id,sprint_id,title,description,workflow_stage,story_points,due_date,actual_end_date,blocked,blocker_reason,responsible").eq("project_id",projectId).eq("organization_id",org).limit(1000),
   db.from("scrum_backlog_items").select("id,story_id,title,state,responsible").eq("project_id",projectId).eq("organization_id",org).eq("item_type","task").limit(2000),
-  db.from("tasks").select("id,titulo,status,due_date,responsavel").eq("project_id",projectId).eq("organization_id",org).limit(2000),
+  db.from("tasks").select("id,titulo,status,due_date,responsavel,planned_start_date,actual_start_date,actual_end_date,impacts_go_live,source_ref").eq("project_id",projectId).eq("organization_id",org).limit(2000),
   db.from("risks").select("id,titulo,status,probabilidade,impacto,mitigacao,responsavel,decision_id,task_id,updated_at").eq("project_id",projectId).eq("organization_id",org).limit(500),
   db.from("decisions").select("titulo,status").eq("project_id",projectId).eq("organization_id",org).limit(500),
   db.from("project_report_public_facts").select("id,kind,title,description,classification,due_date,source_reference").eq("project_id",projectId).eq("organization_id",org).eq("approved_for_client",true).order("created_at",{ascending:false}).limit(150),
@@ -110,7 +110,7 @@ export async function loadReportData(db:DB,org:string,projectId:string,audience:
  });
  const meetings=audience==="internal"?await loadProjectMeetingReport(db,org,projectId):null;
  return {
-  project:{id:projectId,name:project.data?.nome||"Projeto"},
+  project:{id:projectId,name:project.data?.nome||"Projeto",...(audience==="internal"?{plannedStartDate:project.data?.planned_start_date,goLivePlanned:project.data?.go_live_planned,goLiveRevised:project.data?.go_live_revised,goLiveActual:project.data?.go_live_actual}:{})},
   generated_at:new Date().toISOString(),scope:"current_snapshot",
   publicFacts:approvedFacts.error?[]:(approvedFacts.data||[]).map(fact=>audience==="client"?{id:fact.id,kind:fact.kind,title:fact.title,description:fact.description,classification:fact.classification,due_date:fact.due_date,source_reference:fact.source_reference}:fact) as ClientReportFact[],
   publicFactsAvailable:!approvedFacts.error,
@@ -118,7 +118,7 @@ export async function loadReportData(db:DB,org:string,projectId:string,audience:
   riskAssessments,
   kanban:{
    total:kanbanRows.length,
-   ...(audience==="internal"?{items:kanbanRows.map(t=>({id:t.id,title:t.titulo,status:t.status,dueDate:t.due_date||null}))}:{}),
+   ...(audience==="internal"?{items:kanbanRows.map(t=>({id:t.id,title:t.titulo,status:t.status,dueDate:t.due_date||null,startDate:t.planned_start_date,actualStartDate:t.actual_start_date,actualEndDate:t.actual_end_date,impactsGoLive:t.impacts_go_live,responsible:t.responsavel,sourceRef:t.source_ref}))}:{}),
    completed_titles:audience==="internal"?kanbanRows.filter(t=>["concluida","done"].includes(t.status)).slice(0,12).map(t=>t.titulo):[],
    todo:kanbanRows.filter(t=>t.status==="aberta"||t.status==="todo"||t.status==="to_do").length,
    doing:kanbanRows.filter(t=>t.status==="em_andamento"||t.status==="doing").length,
