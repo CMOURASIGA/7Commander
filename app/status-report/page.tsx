@@ -260,7 +260,7 @@ function reportDocument(project:Project, cards:Card[], risks:Risk[], decisions:D
   ${show("risks")||show("decisions")?`<section class="panel"><h2>Governança · registros selecionados</h2><div class="metrics">${show("risks")?metric("Riscos ativos",atRisk.length):""}${show("decisions")?metric("Decisões pendentes",undecided.length):""}</div></section>`:""}
   ${show("cards")?`<section class="panel"><h2>Atividades Kanban · registros selecionados</h2><div class="metrics"><div class="metric"><small>ITENS NO QUADRO</small><strong>${total}</strong><em>Cards registrados</em></div><div class="metric green"><small>CONCLUÍDOS</small><strong>${done}</strong><em>Coluna DONE</em></div><div class="metric"><small>EM EXECUÇÃO</small><strong>${doing}</strong><em>WIP atual</em></div><div class="metric"><small>A FAZER</small><strong>${todo}</strong></div></div></section>`:""}
   ${alerts.length?`<section class="panel"><h2>Alertas gerenciais · regras objetivas</h2><ul>${alerts.map(a=>`<li>${htmlEscape(a)}</li>`).join("")}</ul><p class="muted">Recomendações para revisão, não previsão de atraso.</p></section>`:""}
-  ${show("sprints")&&scrum?projectTimelineHtml(sortedSprints,internalStories,today,"Sprints selecionadas",true):""}
+  ${(show("sprints")||show("cards"))&&scrum?projectTimelineHtml(sortedSprints,internalStories,today,"Registros selecionados",true,scrum.project,scrum.kanban.items||[]):""}
   ${currentSection}
   ${qualitySection}
   ${periodMetrics?`<section class="panel" style="margin-bottom:14px"><h3>Registros do período</h3><h2>Movimentação documentada</h2><div class="item">Atividades criadas <span>${periodMetrics.tasksCreated}</span></div><div class="item">Riscos registrados <span>${periodMetrics.risksRegistered}</span></div><div class="item">Decisões registradas <span>${periodMetrics.decisionsRegistered}</span></div><div class="item">Eventos de tarefas no histórico <span>${periodMetrics.activityEvents}</span></div><p class="empty">Datas filtram a criação de registros e os eventos registrados; situação de cartões, riscos e decisões é atual, não reconstrução histórica.</p></section>`:""}
@@ -304,8 +304,8 @@ function historicalDocument(data:ReportData,audience:ReportAudience,narrative:Ai
     (data.kanban.items||[]).map(card=>item(card.title,card.status)).join("")+
     '<p class="muted">Cards selecionados: '+data.kanban.total+' · Concluídos: '+data.kanban.done+'</p></section>');
   }
-  if(chosen.sprints.length){
-   entries.push(projectTimelineHtml(data.scrum.sprints,data.internal?.stories||[],data.generated_at,"Sprints selecionadas",true));
+  if(chosen.sprints.length||chosen.cards.length){
+   entries.push(projectTimelineHtml(data.scrum.sprints,data.internal?.stories||[],data.generated_at,"Registros selecionados",true,data.project,data.kanban.items||[]));
    entries.push('<section class="panel"><h2>Sprints selecionadas</h2>'+
     data.scrum.sprints.map(sp=>item(sp.name,sp.status+" · "+sp.start_date+" a "+sp.end_date)).join("")+'</section>');
   }
@@ -509,6 +509,7 @@ export default function StatusReportPage() {
  const visibleRisks=audience==="internal"?risks.filter(x=>chosenInternal.risks.includes(x.id)):risks;
  const visibleDecisions=audience==="internal"?decisions.filter(x=>chosenInternal.decisions.includes(x.id)):decisions;
  const selectedKanban={
+   items:(scrumReport?.kanban.items||[]).filter(c=>chosenInternal.cards.includes(c.id)),
    total:visibleCards.length,
    todo:visibleCards.filter(c=>["todo","to_do","aberta"].includes(c.columnKey)||c.status==="aberta").length,
    doing:visibleCards.filter(c=>["doing","em_andamento"].includes(c.columnKey)||c.status==="em_andamento").length,
