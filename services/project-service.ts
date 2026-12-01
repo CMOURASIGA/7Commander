@@ -578,6 +578,10 @@ export async function updateProject(params: {
         objetivo?: string | null;
         stakeholders?: string | null;
         maturidade?: string | null;
+        planned_start_date?: string | null;
+        go_live_planned?: string | null;
+        go_live_revised?: string | null;
+        go_live_actual?: string | null;
         status?: ProjectStatus;
       } = {};
 
