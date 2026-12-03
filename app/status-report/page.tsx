@@ -193,18 +193,18 @@ function reportDocument(project:Project, cards:Card[], risks:Risk[], decisions:D
     const shareable=scrum?.publicFacts||[];
     const classify=(value:string)=>({confirmed:"Concluído ou confirmado",in_progress:"Em andamento",hypothesis:"Em avaliação",ai_recommendation:"Proposta"} as Record<string,string>)[value]||"A confirmar";
     const publicObjective=shareable.find(x=>x.kind==="objective");
-    const publicObjectiveText=publicObjective?.id.startsWith("project:")?publicObjective.title:publicObjective?.description||publicObjective?.title||"";
+    const publicObjectiveText=publicObjective?.description||publicObjective?.title||"";
     const published=Boolean(scrum?.publicFactsAvailable);
     const approvalNotice=published?"":"Informações ainda não disponíveis para divulgação.";
     const deliveries=shareable.filter(x=>x.kind==="deliverable");
     const counts={total:deliveries.length,done:deliveries.filter(x=>x.classification==="confirmed").length,doing:deliveries.filter(x=>x.classification==="in_progress").length};
     const remaining=counts.total-counts.done-counts.doing;
-    const factLabel=(f:ClientReportFact)=>f.id.startsWith("task:")?(f.classification==="confirmed"?"Concluída":f.classification==="in_progress"?"Em andamento":f.description.endsWith("A fazer")?"A fazer":"A confirmar"):f.id.startsWith("sprint:")?f.description.split(" · ")[1]||"A confirmar":f.id.startsWith("story:")?f.description.replace("Status da US: ",""):f.id.startsWith("decision:")?f.description.replace("Decisão registrada · ",""):classify(f.classification);
+    const factLabel=(f:ClientReportFact)=>f.id.startsWith("task:")?(f.classification==="confirmed"?"Concluída":f.classification==="in_progress"?"Em andamento":f.description.endsWith("A fazer")?"A fazer":"A confirmar"):f.id.startsWith("sprint:")?f.description.split(" · ")[1]||"A confirmar":f.id.startsWith("story:")?f.description.replace("Status da US: ",""):f.id.startsWith("decision:")?(({aberta:"Aberta",em_andamento:"Em andamento",concluida:"Concluída",cancelada:"Cancelada",closed:"Encerrada",done:"Concluída"} as Record<string,string>)[f.description.replace("Decisão registrada · ","")]||"A confirmar"):classify(f.classification);
     const groupLabel=(c:string)=>c==="hypothesis"?"A fazer / a confirmar":c==="confirmed"?"Concluídas":classify(c);
     const riskFacts=shareable.filter(x=>x.kind==="risk");
     const milestones=shareable.filter(x=>x.kind==="milestone"&&!x.id.startsWith("story:"));
     const stories=shareable.filter(x=>x.kind==="milestone"&&x.id.startsWith("story:"));
-    const dateLabel=(d:string)=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.split("-").reverse().join("/"):d;
+    const dateLabel=(d:string)=>/^\d{4}-\d{2}-\d{2}/.test(d)?d.slice(0,10).split("-").reverse().join("/"):d;
     const parsed=milestones.map(m=>{
       const dates=m.description.match(/\d{4}-\d{2}-\d{2}/g)||[];
       const from=Date.parse(dates[0]||""),to=Date.parse(dates[1]||dates[0]||"");
@@ -219,7 +219,7 @@ function reportDocument(project:Project, cards:Card[], risks:Risk[], decisions:D
     const monthTicks=dated.length?Array.from({length:Math.min(120,Math.ceil((max-min)/2419200000)+2)},(_,i)=>{const d=new Date(min);d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+i);return d;}).filter(d=>d.getTime()>=min&&d.getTime()<max).map(d=>'<span class="month-tick" style="left:'+100*(d.getTime()-min)/(max-min)+'%">'+htmlEscape(new Intl.DateTimeFormat('pt-BR',{month:'short',year:'2-digit',timeZone:'UTC'}).format(d))+'</span>').join(''):'';
     const tone=(c:string)=>c==="confirmed"?"green":c==="in_progress"?"blue":"amber";
     const metric=(label:string,n:number,variant="blue")=>'<div class="metric '+variant+'"><small>'+htmlEscape(label)+'</small><strong>'+n+'</strong></div>';
-    const item=(f:ClientReportFact)=>'<article class="fact"><div class="fact-head"><strong>'+htmlEscape(f.title)+'</strong><span class="state '+tone(f.classification)+'">'+htmlEscape(factLabel(f))+'</span></div>'+(f.description&&!/validar contexto|antes da divulga[cç][aã]o|informação interna/i.test(f.description)?'<p>'+htmlEscape(f.description)+'</p>':'')+(f.due_date?'<small>Prazo: '+htmlEscape(dateLabel(f.due_date))+'</small>':'')+'</article>';
+    const item=(f:ClientReportFact)=>'<article class="fact"><div class="fact-head"><strong>'+htmlEscape(f.title)+'</strong><span class="state '+tone(f.classification)+'">'+htmlEscape(factLabel(f))+'</span></div>'+(f.description&&!/validar contexto|antes da divulga[cç][aã]o|informação interna/i.test(f.description)?'<p>'+htmlEscape(f.id.startsWith('decision:')?'Decisão registrada · '+factLabel(f):f.description)+'</p>':'')+(f.due_date?'<small>Prazo: '+htmlEscape(dateLabel(f.due_date))+'</small>':'')+'</article>';
     const sections:Array<{id:string;label:string;title:string;body:string}>=[];
     const add=(id:string,label:string,title:string,body:string)=>{if(body)sections.push({id,label,title,body});};
     const executive=(scrum?.clientHealth?'<p class="health"><strong>'+htmlEscape(scrum.clientHealth.classification)+'</strong> · Saúde operacional aprovada · '+htmlEscape(scrum.clientHealth.referenceDate)+'</p>':'')+(scrum?.clientExecutiveComplement?.trim()?'<p class="narrative">'+htmlEscape(scrum.clientExecutiveComplement)+'</p>':'')+(counts.total?'<p>No conjunto de atividades selecionadas para esta emissão, '+counts.done+' estão concluídas ou confirmadas, '+counts.doing+' em andamento e '+remaining+' a fazer ou a confirmar.</p>':'')+(riskFacts.length?'<p>Pontos de atenção autorizados nesta emissão: '+riskFacts.length+'.</p>':'');
