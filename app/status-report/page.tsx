@@ -192,14 +192,14 @@ function reportDocument(project:Project, cards:Card[], risks:Risk[], decisions:D
   if(audience==="client"){
     const shareable=scrum?.publicFacts||[];
     const classify=(value:string)=>({confirmed:"Concluído ou confirmado",in_progress:"Em andamento",hypothesis:"Em avaliação",ai_recommendation:"Proposta"} as Record<string,string>)[value]||"A confirmar";
-    const publicItems=(kind:string)=>shareable.filter(x=>x.kind===kind).slice(0,100).map(x=>({
+    const publicItems=(kind:string)=>shareable.filter(x=>x.kind===kind).map(x=>({
       title:x.title,note:classify(x.classification)+(x.due_date?" · Prazo informado: "+x.due_date:"")+(x.description&&!/validar contexto|antes da divulga[cç][aã]o|informação interna/i.test(x.description)?" · "+x.description:"")
     }));
     const publicObjective=shareable.find(x=>x.kind==="objective");
     const publicObjectiveText=publicObjective?.description||publicObjective?.title||"";
     const published=Boolean(scrum?.publicFactsAvailable);
     const approvalNotice=published?"":"Informações ainda não disponíveis para divulgação.";
-    const counts={total:publicItems("deliverable").length,done:shareable.filter(x=>x.kind==="deliverable"&&x.classification==="confirmed").length,doing:shareable.filter(x=>x.kind==="deliverable"&&x.classification==="in_progress").length};
+    const counts={total:shareable.filter(x=>x.kind==="deliverable").length,done:shareable.filter(x=>x.kind==="deliverable"&&x.classification==="confirmed").length,doing:shareable.filter(x=>x.kind==="deliverable"&&x.classification==="in_progress").length};
     const remaining=counts.total-counts.done-counts.doing;
     const section=(kind:string,label:string,title:string)=>publicItems(kind).length?`<section class="panel"><h3>01 · ${label}</h3><h2>${title}</h2>${list(publicItems(kind),approvalNotice)}</section>`:"";
     const clientCss=`
