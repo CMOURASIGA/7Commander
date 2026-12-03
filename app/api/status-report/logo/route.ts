@@ -18,7 +18,7 @@ export async function GET(request:NextRequest) {
  const organization=await db.from("organizations").select("name,branding").eq("id",tenant).maybeSingle();
  if(organization.error||!organization.data)return error("Empresa indisponível.",404);
  const branding=organization.data.branding as {logoUrl?:unknown;displayName?:unknown}|null;
- const companyName=typeof branding?.displayName==="string"&&branding.displayName.trim()?branding.displayName.trim():organization.data.name;
+ const companyName=tenant===CONSULT_ORG_ID?"Consult Services Tecnologia":typeof branding?.displayName==="string"&&branding.displayName.trim()&&!/^7?commander$/i.test(branding.displayName.trim())?branding.displayName.trim():organization.data.name;
  const configured=typeof branding?.logoUrl==="string"?branding.logoUrl.trim():"";
  // A missing customer's logo must never silently become Consult Services.
  const logo=configured||(tenant===CONSULT_ORG_ID?BRAND_LOGO_URL:"");
