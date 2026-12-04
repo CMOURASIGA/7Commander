@@ -206,7 +206,7 @@ class DocumentComposer{
   this.renderNode(element);
  }
  private renderNode(element:Element){
-  if(element.matches(".actions,.pdf-hide,.foot,script,style,noscript"))return;
+  if(element.matches(".actions,.pdf-hide,.foot,.client-report .report-nav,.client-report .present-controls,.client-report button,script,style,noscript"))return;
   const tag=element.tagName.toLowerCase();
   if(this.sprintReport&&element.classList.contains("chart-row")){
    const label=element.firstElementChild?.textContent?.trim()||"",value=element.lastElementChild?.textContent?.trim()||"";
