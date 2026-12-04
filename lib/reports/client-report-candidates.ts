@@ -24,11 +24,11 @@ export async function getClientReportCandidates(db:DB,org:string,projectId:strin
  const candidates:Candidate[]=[];
  const add=(id:string,kind:ClientReportFact["kind"],title:string,classification:ClientReportFact["classification"],description="",source_reference?:string,due_date:string|null=null)=>{
   if(!title.trim())return;
-  candidates.push({id,kind,title:text(title),description:text(description,350),classification,due_date,source_reference:source_reference||id});
+  candidates.push({id,kind,title:text(title),description:text(description,kind==="objective"?3000:350),classification,due_date,source_reference:source_reference||id});
  };
  // Only public-oriented summaries. Never copy internal descriptions, notes, comments,
  // responsible names, impediments, risk mitigations or meeting transcripts.
- if(project.data?.objetivo)add("project:"+projectId,"objective",text(project.data.objetivo,180),"in_progress",text(project.data.objetivo,350));
+ if(project.data?.objetivo)add("project:"+projectId,"objective",text(project.data.objetivo,180),"in_progress",text(project.data.objetivo,3000));
  // Entregas pertencem exclusivamente ao Kanban do Projeto (tasks), nunca ao Scrum.
  for(const x of board.columns.flatMap(column=>column.cards)){const task=report.kanban.items?.find(t=>t.id===x.id);add("task:"+x.id,"deliverable",x.title,status(x.columnKey),"Atividade do Kanban do Projeto · "+(({todo:"A fazer",doing:"Em andamento",done:"Concluída"} as Record<string,string>)[x.columnKey]||"Situação não classificada"),undefined,task?.dueDate||null);}
  // Project milestones remain available even without Scrum. Only actual registered dates.
@@ -37,7 +37,16 @@ export async function getClientReportCandidates(db:DB,org:string,projectId:strin
  if(goLive)add("project-go-live:"+projectId,"milestone",report.project.goLiveActual?"Implantação realizada":"Implantação prevista",report.project.goLiveActual?"confirmed":"hypothesis","Marco do projeto · "+goLive,undefined,goLive);
  // US são detalhes automáticos do marco escolhido, não entregas do Kanban.
  for(const sprint of report.scrum.sprints){
-  add("sprint:"+sprint.id,"milestone",sprint.name,status(sprint.status),"Sprint · "+(({planned:"Planejada",active:"Em andamento",in_progress:"Em andamento",closed:"Encerrada",completed:"Concluída",done:"Concluída",cancelled:"Cancelada",canceled:"Cancelada"} as Record<string,string>)[String(sprint.status).toLowerCase()]||"Situação a confirmar")+" · "+text(sprint.start_date)+" a "+text(sprint.end_date));
+  const state=String(sprint.status).toLowerCase();
+  const total=sprint.fullStories??sprint.stories,done=sprint.fullClosed??sprint.closed;
+  const complete=["closed","completed","done"].includes(state)||(total>0&&done===total);
+  const reference=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(report.generated_at));
+  const overdue=!!sprint.end_date&&sprint.end_date.slice(0,10)<reference;
+  const cancelled=["cancelled","canceled","cancelada"].includes(state);
+  const running=["active","in_progress","doing","em_andamento"].includes(state)||sprint.active>0||sprint.resolved>0||done>0;
+  const label=cancelled?"Cancelada":complete?(done<total?"Encerrada com pendências":sprint.fullCompletedLate?"Concluída com atraso":"Concluída"):overdue?"Prazo vencido":running?"Em execução":"Planejada";
+  add("sprint:"+sprint.id,"milestone",sprint.name,cancelled?"hypothesis":complete?"confirmed":running?"in_progress":"hypothesis","Sprint · "+label+" · "+text(sprint.start_date,10)+" a "+text(sprint.end_date,10));
+
   for(const story of report.internal?.stories||[]){
    if(story.sprint_id!==sprint.id)continue;
    const stage=String(story.workflow_stage||"new").toLowerCase();
@@ -46,7 +55,7 @@ export async function getClientReportCandidates(db:DB,org:string,projectId:strin
    add("story:"+story.id,"milestone","US: "+story.title,stageClassification,"Status da US: "+stageLabel,"sprint:"+sprint.id);
   }
  }
- for(const x of risks.data||[])add("risk:"+x.id,"risk",executiveRiskTitle(x.titulo),status(x.status),"Ponto de atenção cadastrado no projeto.");
+ for(const x of risks.data||[]){const risk=report.riskAssessments?.find(r=>r.id===x.id);const state=String(x.status||"").toLowerCase();const label=({aberto:"Aberto",em_mitigacao:"Em tratamento",mitigado:"Mitigado",encerrado:"Encerrado",fechado:"Encerrado",aceito:"Aceito",closed:"Encerrado"} as Record<string,string>)[state]||"A confirmar";add("risk:"+x.id,"risk",executiveRiskTitle(x.titulo),["mitigado","encerrado","fechado","closed"].includes(state)?"confirmed":state==="em_mitigacao"?"in_progress":"hypothesis","Situação: "+label+(risk&&risk.severity!=="Não avaliado"?" · Criticidade: "+risk.severity:""));}
  for(const x of decisions)add("decision:"+x.id,"next_step",x.title,status(x.status),"Decisão registrada · "+text(x.status));
  // Somente objetivos, benefícios e riscos editoriais complementam as fontes oficiais.\n // Entregas, Sprints e decisões são sempre lidas de seus próprios cadastros.
  for(const x of approvedFacts.data||[]){
