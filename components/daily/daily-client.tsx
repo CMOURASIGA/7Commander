@@ -1,4 +1,5 @@
 "use client";
+import {StoryAgenda} from "@/components/daily/story-agenda";
 
 import { AgileWorkspaceNav } from "@/components/scrum/agile-workspace-nav";
 import { useEffect, useState } from "react";
@@ -192,6 +193,7 @@ export function DailyClient() {
     <section className="space-y-4">
       <AgileWorkspaceNav/>
       <PageIntro eyebrow="Workspace ativo" title="Daily do projeto" description="Cards selecionados no Kanban para orientar o trabalho de hoje." />
+      <StoryAgenda/>
 
       <SurfaceCard>
         <div className="flex flex-wrap items-center justify-between gap-3">
