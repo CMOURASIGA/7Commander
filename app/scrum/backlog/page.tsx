@@ -1,4 +1,5 @@
 "use client";
+import {StoryDailySelection} from "@/components/scrum/story-daily-selection";
 import {IconActionButton} from "@/components/ui/icon-action-button";
 import { AgileWorkspaceNav } from "@/components/scrum/agile-workspace-nav";
 import {ScrumKairosActions} from "@/components/scrum/scrum-kairos-actions";
@@ -226,6 +227,7 @@ export default function BacklogPage(){
        <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={form.blocked} onChange={e=>setForm(f=>({...f,blocked:e.target.checked}))}/> Impedimento</label>
        <label className="text-xs">Motivo<input className="workspace-input mt-1 w-full" value={form.blockerReason} onChange={e=>setForm(f=>({...f,blockerReason:e.target.value}))}/></label>
       </div>
+      {opened?.story&&!readOnly&&<StoryDailySelection key={opened.id} projectId={data.projectId} storyId={opened.id}/>}
       {opened?.story&&form.stage==="review"&&opened.story.workflow_stage!=="review"&&<label className="block text-xs">Justificativa obrigatória para REVIEW<textarea className="workspace-input mt-1 w-full" value={transitionComment} onChange={e=>setTransitionComment(e.target.value)}/></label>}
     </>}
     {(mode==="epic"||mode==="feature")&&<label className="block text-xs">Responsável<select className="workspace-select mt-1 w-full" value={form.responsible} onChange={e=>setForm(f=>({...f,responsible:e.target.value}))}><option value="">Não atribuído</option>{members.map(m=><option value={m.email} key={m.email}>{m.name}</option>)}</select></label>}
