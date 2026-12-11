@@ -3,6 +3,7 @@ import { AgileWorkspaceNav } from "@/components/scrum/agile-workspace-nav";
 import {ScrumKairosActions} from "@/components/scrum/scrum-kairos-actions";
 import Link from "next/link";
 import SprintReport from "@/components/scrum/sprint-report";
+import {PublicReportSettings} from "@/components/scrum/public-report-settings";
 import {useState} from "react";
 import {historicalMetrics} from "@/lib/scrum/historical-metrics";
 import {useConfirm} from "@/components/ui/confirm-dialog";
@@ -57,6 +58,7 @@ export default function ScrumPage(){
          onClick={()=>void data.refresh()}>Reconsultar</button>
      </div> : null}
    </SurfaceCard>
+   {data.projectId&&<PublicReportSettings key={data.projectId} projectId={data.projectId}/>}
    {selected?<SurfaceCard>
      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">{selected.name}</h2><p className="mt-1 text-sm text-(--text-secondary)">Meta: {selected.goal||"Não definida"} · {dateBR(selected.start_date)} a {dateBR(selected.end_date)}</p></div>
       <div className="flex flex-wrap items-center gap-2">{selected.status!=="closed"&&<button type="button" disabled={saving} className="workspace-button-secondary rounded-lg px-3 py-2 text-xs" onClick={editSprint}>Editar Sprint</button>}<label className="text-xs">Situação da Sprint<select className="workspace-select mt-1 w-full" disabled={saving||selected.status==="closed"} value={selected.status} onChange={e=>void changeStatus(e.target.value)}><option value="planned">Planejada</option><option value="active">Ativa</option><option value="closed">Encerrada</option></select></label></div>
