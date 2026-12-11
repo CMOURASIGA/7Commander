@@ -20,15 +20,15 @@ async function manage(req:NextRequest,write:boolean){
  const org=TENANT_SCHEMA_READY?await requireEffectiveTenant(userId):CONSULT_ORG_ID;
  const environment=process.env.VERCEL_ENV==="production"?"production":"preview";
  const scoped=()=>db.from("public_sprint_report_links").select("expires_at,options,created_at").eq("organization_id",org).eq("project_id",projectId).eq("environment",environment);
- if(!write){const r=await scoped().maybeSingle();return r.error?reply({error:"Compartilhamento indisponível."},503):reply({data:r.data?{...r.data,active:Date.parse(r.data.expires_at)>Date.now()}:{active:false}});}
+ if(!write){const r=await scoped().maybeSingle();return r.error?reply({error:"Compartilhamento indisponível."},503):reply({data:r.data?{...r.data,active:r.data.options?.directory===true&&Date.parse(r.data.expires_at)>Date.now()}:{active:false}});}
  if(body.action==="revoke"){const r=await db.from("public_sprint_report_links").delete().eq("organization_id",org).eq("project_id",projectId).eq("environment",environment);return r.error?reply({error:"Falha ao revogar."},503):reply({data:{active:false}});}
  if(body.action!=="publish"||body.confirm!==true)return reply({error:"Confirmação explícita necessária."},400);
  if(body.html!==true&&body.pdf!==true)return reply({error:"Selecione um formato."},400);
- const days=Number(body.days);if(![1,7,30].includes(days))return reply({error:"Validade inválida."},400);
- const options={html:body.html===true,pdf:body.pdf===true,stories:body.stories===true,tasks:body.stories===true&&body.tasks===true,criteria:body.stories===true&&body.criteria===true,description:body.stories===true&&body.description===true,kanban:body.kanban===true};
- const token=randomBytes(32).toString("hex"),expires_at=new Date(Date.now()+days*86400000).toISOString();
+
+ const options={directory:true,html:body.html===true,pdf:body.pdf===true,stories:body.stories===true,tasks:body.stories===true&&body.tasks===true,criteria:body.stories===true&&body.criteria===true,description:body.stories===true&&body.description===true,kanban:body.kanban===true};
+ const token=randomBytes(32).toString("hex"),expires_at="9999-12-31T23:59:59.000Z";
  const r=await db.from("public_sprint_report_links").upsert({organization_id:org,project_id:projectId,environment,token_hash:createHash("sha256").update(token).digest("hex"),expires_at,options,created_by:userId,created_at:new Date().toISOString()},{onConflict:"organization_id,project_id,environment"});
- return r.error?reply({error:"Falha ao liberar relatório."},503):reply({data:{active:true,expires_at,options,token}});
+ return r.error?reply({error:"Falha ao liberar relatório."},503):reply({data:{active:true,options}});
 }
 export async function GET(req:NextRequest){try{return await manage(req,false)}catch{return reply({error:"Compartilhamento indisponível."},503)}}
 export async function POST(req:NextRequest){try{return await manage(req,true)}catch{return reply({error:"Compartilhamento indisponível."},503)}}
