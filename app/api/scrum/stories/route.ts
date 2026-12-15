@@ -23,7 +23,7 @@ async function scope(request:NextRequest,projectId:string,write=false){
   if(role==="none" || write&&!["owner","editor"].includes(role))return {error:fail("Acesso negado.",403)} as const;
   const db=getSupabaseServerClient();if(!db)return {error:fail("Banco indisponível.",503)} as const;
   const org=TENANT_SCHEMA_READY?await requireEffectiveTenant(auth.context.userId):CONSULT_ORG_ID;
-  return {db,org,auth:auth.context} as const;
+  return {db,org,auth:auth.context,role} as const;
 }
 async function sprintState(db:NonNullable<ReturnType<typeof getSupabaseServerClient>>,org:string,projectId:string,sprintId:string|null){
   if(!sprintId)return {status:null};
@@ -66,6 +66,17 @@ export async function POST(req:NextRequest){
   const locked=await sprintState(db,org,projectId,current?.sprint_id||null);
   if(locked.error)return fail(locked.error,409);
   if(locked.status==="closed")return fail("US de Sprint encerrada: histórico protegido.",409);
+
+  if(action==="reopen"){
+    if(context.role!=="owner")return fail("Somente o proprietário do projeto pode reabrir uma US.",403);
+    if(!current||current.workflow_stage!=="closed")return fail("Somente uma US encerrada pode ser reaberta.",409);
+    const reason=typeof body.reason==="string"?body.reason.trim():"";
+    if(!reason||reason.length>3500)return fail("Informe uma justificativa de até 3500 caracteres.",400);
+    if(!auth.userEmail)return fail("Autor da reabertura não identificado.",403);
+    const result=await db.rpc("scrum_reopen_story_controlled",{p_org:org,p_project:projectId,p_story:storyId,p_actor:auth.userEmail,p_reason:reason,p_expected_updated_at:current.updated_at});
+    if(result.error)return fail(result.error.code==="P0001"?"Reabertura bloqueada: a US ou Sprint mudou de situação. Atualize e tente novamente.":"Não foi possível reabrir a US. Verifique a disponibilidade da manutenção.",409);
+    return respond({data:result.data});
+  }
 
   if(action==="delete"){
     if(current?.sprint_id)return fail("Remova a US da Sprint antes de excluir. Sprints encerradas não permitem remoção.",409);
