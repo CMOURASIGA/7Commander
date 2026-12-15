@@ -145,18 +145,18 @@ export function KairosSaveDialog({ core }: { core: KairosCore }) {
         ) : saveDialog.kind === "risk" ? (
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {core.riskDrafts.length > 0 ? <section className="sm:col-span-2 space-y-3">
-              <p className="text-sm font-semibold">{core.riskDrafts.length} riscos identificados — cada item será registrado separadamente no projeto.</p>
-              <p className="text-xs text-(--text-secondary)">Confira, edite e selecione os riscos que deseja cadastrar.</p>
-              {core.riskDrafts.map((risk,index)=><div key={index} className="rounded-lg border p-3">
-                <label className="flex items-center gap-2 text-sm font-semibold">
-                  <input type="checkbox" checked={risk.selected} onChange={e=>core.setRiskDrafts(prev=>prev.map((x,i)=>i===index?{...x,selected:e.target.checked}:x))}/>
-                  Risco {index+1}
-                </label>
-                <input aria-label={`Título do risco ${index+1}`} className="workspace-input mt-2 w-full" value={risk.title} onChange={e=>core.setRiskDrafts(prev=>prev.map((x,i)=>i===index?{...x,title:e.target.value}:x))}/>
-                <textarea aria-label={`Descrição do risco ${index+1}`} className="workspace-input mt-2 w-full" rows={3} value={risk.description} onChange={e=>core.setRiskDrafts(prev=>prev.map((x,i)=>i===index?{...x,description:e.target.value}:x))}/>
-              </div>)}
+              <p className="text-sm font-semibold">{core.riskDrafts.length} riscos identificados · {core.riskDrafts.filter(r=>r.selected).length} selecionados</p>
+              <p className="text-xs text-(--text-secondary)">Revise os campos de cada risco. O cadastro será individual no projeto selecionado, sem copiar os campos de um risco para os demais.</p>
+              <div className="flex flex-wrap gap-2"><button type="button" disabled={Boolean(core.riskLoadingId)} className="workspace-button-secondary px-3 py-2 text-xs" onClick={()=>core.setRiskDrafts(prev=>prev.map(r=>({...r,selected:true})))}>Selecionar todos</button><button type="button" disabled={Boolean(core.riskLoadingId)} className="workspace-button-secondary px-3 py-2 text-xs" onClick={()=>core.setRiskDrafts(prev=>prev.map(r=>({...r,selected:false})))}>Limpar seleção</button></div>
+              {core.riskDrafts.map((risk,index)=><fieldset key={index} disabled={Boolean(core.riskLoadingId)} className="rounded-lg border p-3 space-y-2 min-w-0">
+                <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={risk.selected} onChange={e=>core.setRiskDrafts(prev=>prev.map((x,i)=>i===index?{...x,selected:e.target.checked}:x))}/>Risco {index+1}</label>
+                <label className="block text-xs">Título<input className="workspace-input mt-1 w-full" value={risk.title} onChange={e=>core.setRiskDrafts(prev=>prev.map((x,i)=>i===index?{...x,title:e.target.value}:x))}/></label>
+                <div className="grid gap-2 sm:grid-cols-2">{([["impact","Impacto"],["probability","Probabilidade"],["owner","Responsável"]] as const).map(([key,label])=><label key={key} className="block text-xs">{label}<input className="workspace-input mt-1 w-full" value={risk[key]??(key==="impact"?risk.description:"")} onChange={e=>core.setRiskDrafts(prev=>prev.map((x,i)=>i===index?{...x,[key]:e.target.value}:x))}/></label>)}</div>
+                <label className="block text-xs">Plano de mitigação<textarea className="workspace-input mt-1 w-full" rows={4} value={risk.mitigation??""} onChange={e=>core.setRiskDrafts(prev=>prev.map((x,i)=>i===index?{...x,mitigation:e.target.value}:x))}/></label>
+              </fieldset>)}
+              {core.riskTitleError&&<p role="alert" className="field-error">{core.riskTitleError}</p>}
             </section> : null}
-            {core.riskDrafts.length===0 ? <label className="sm:col-span-2 text-xs font-medium text-(--text-primary)">Titulo do risco
+            {core.riskDrafts.length===0 ? <><label className="sm:col-span-2 text-xs font-medium text-(--text-primary)">Titulo do risco
               <input
                 value={core.riskForm.title}
                 onChange={(event) => {
@@ -167,7 +167,7 @@ export function KairosSaveDialog({ core }: { core: KairosCore }) {
                 className={`workspace-input mt-1 w-full ${core.riskTitleError ? "field-invalid" : ""}`}
               />
               {core.riskTitleError ? <p className="field-error">{core.riskTitleError}</p> : null}
-            </label> : null}
+            </label>
             <label className="text-xs font-medium text-(--text-primary)">Impacto
               <input value={core.riskForm.impact} onChange={(event) => core.setRiskForm((prev) => ({ ...prev, impact: event.target.value }))} className="workspace-input mt-1 w-full" />
             </label>
@@ -180,6 +180,7 @@ export function KairosSaveDialog({ core }: { core: KairosCore }) {
             <label className="text-xs font-medium text-(--text-primary)">Plano de mitigacao
               <input value={core.riskForm.mitigation} onChange={(event) => core.setRiskForm((prev) => ({ ...prev, mitigation: event.target.value }))} className="workspace-input mt-1 w-full" />
             </label>
+</> : null}
           </div>
         ) : saveDialog.kind === "knowledge" ? (
           <div className="mt-5 grid gap-3">
