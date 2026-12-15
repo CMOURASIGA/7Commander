@@ -1,0 +1,7 @@
+import {test,expect} from "@playwright/test";
+import {fileMime,safeArchiveName,isZip,MAX_INGEST_FILE_BYTES,uploadError} from "../../lib/document-ingest-policy";
+import {prepareDocuments} from "../../lib/document-ingest-batch";
+import JSZip from "jszip";
+test("allowlist and readable errors",()=>{expect(fileMime("a.PNG")).toBe("image/png");expect(fileMime("malware.exe")).toBeNull();expect(fileMime("a.zip")).toBeNull();expect(isZip("a.ZIP")).toBeTruthy();expect(safeArchiveName("../x.png")).toBeFalsy();expect(uploadError(413)).toContain("4 MiB");});
+test("multiple files and ZIP entries individually prepared; unsupported entry skipped",async()=>{const zip=new JSZip();zip.file("screens/a.png",new Uint8Array([1,2,3]));zip.file("b.txt","text");zip.file("bad.exe","no");const bytes=await zip.generateAsync({type:"uint8array"});const r=await prepareDocuments([new File([new Uint8Array(bytes).buffer],"screens.zip"),new File(["hello"],"a.txt")]);expect(r.items.map(x=>x.file.name)).toEqual(["a.png","b.txt","a.txt"]);expect(r.warnings).toHaveLength(1);});
+test("decompressed and direct files cannot exceed per-file limit",async()=>{const zip=new JSZip();zip.file("large.txt",new Uint8Array(MAX_INGEST_FILE_BYTES+1));const bytes=await zip.generateAsync({type:"uint8array",compression:"DEFLATE"});const r=await prepareDocuments([new File([new Uint8Array(bytes).buffer],"large.zip"),new File([new Uint8Array(MAX_INGEST_FILE_BYTES+1)],"direct.txt")]);expect(r.items).toHaveLength(0);expect(r.warnings).toHaveLength(2);});
