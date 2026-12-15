@@ -94,7 +94,7 @@ export async function POST(req:NextRequest){
  const result=action==="create"?
   await db.from("scrum_backlog_items").insert({...patch,organization_id:org,project_id:projectId,item_type:itemType}).select("id").single():
   await db.from("scrum_backlog_items").update(patch).eq("id",id).eq("organization_id",org).eq("project_id",projectId).select("id,state,actual_end_date,story_id,updated_at").single();
- if(result.error)return bad("Não foi possível salvar item: "+result.error.code,409);
+ if(result.error){if(result.error.code==="P0001"&&result.error.message?.includes("Closed US or Sprint"))return bad("Não é possível alterar Tasks de uma US ou Sprint encerrada. Reabra a US se a Sprint estiver aberta.",409);return bad("Não foi possível salvar item: "+result.error.code,409);}
  const perfWrite=performance.now();
  const timedSuccess=(data:unknown,status=200)=>{
   const total=performance.now();
