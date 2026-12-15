@@ -836,37 +836,37 @@ export function useKairosCore(options?: UseKairosCoreOptions) {
   }
 
   async function handleSaveRisk() {
-    if (!saveDialog || saveDialog.kind !== "risk" || !activeProjectId) return;
+    if (!saveDialog || saveDialog.kind !== "risk" || !activeProjectId || riskLoadingId) return;
     const records = riskDrafts.length
-      ? riskDrafts.filter(x=>x.selected && x.title.trim()).map(x=>({title:x.title.trim(),description:x.description.trim()}))
-      : riskForm.title.trim() ? [{title:riskForm.title.trim(),description:""}] : [];
-    if (!records.length){setRiskTitleError("Selecione ao menos um risco.");return;}
+      ? riskDrafts.filter(x=>x.selected).map(x=>({title:x.title.trim(),impact:(x.impact??x.description).trim(),probability:(x.probability??"").trim(),mitigation:(x.mitigation??"").trim(),owner:(x.owner??"").trim()}))
+      : [{title:riskForm.title.trim(),impact:riskForm.impact.trim(),probability:riskForm.probability.trim(),mitigation:riskForm.mitigation.trim(),owner:riskForm.owner.trim()}];
+    if (!records.length || records.some(x=>!x.title)){setRiskTitleError("Selecione ao menos um risco e preencha todos os títulos selecionados.");return;}
+    const normalize=(v:string)=>v.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
+    if(new Set(records.map(x=>normalize(x.title))).size!==records.length){setRiskTitleError("Há títulos duplicados na seleção. Revise antes de cadastrar.");return;}
     setRiskTitleError(null);
     setRiskLoadingId(saveDialog.message.id);
-    let created=0;
+    let created=0,duplicates=0;
+    const projectId=activeProjectId;
+    const endpoint="/api/projects/"+encodeURIComponent(projectId)+"/risks";
     try {
+      const existingResponse=await fetch(endpoint,{headers:getClientAuthHeaders(),cache:"no-store"});
+      if(!existingResponse.ok)throw Error("Não foi possível verificar riscos existentes.");
+      const existing=await existingResponse.json();
+      if(!Array.isArray(existing.data))throw Error("Lista de riscos indisponível.");
+      const titles=new Set<string>(existing.data.map((r:{title:string})=>normalize(r.title)));
       for (const risk of records) {
-        const response = await fetch(`/api/projects/${activeProjectId}/risks`, {
-          method:"POST",headers:getClientAuthHeaders({"Content-Type":"application/json"}),
-          body:JSON.stringify({
-            title:risk.title,
-            impact:risk.description || riskForm.impact.trim(),
-            probability:riskForm.probability.trim(),
-            mitigation:riskForm.mitigation.trim(),
-            owner:riskForm.owner.trim(),
-            status:"aberto",
-          }),
-        });
+        if(titles.has(normalize(risk.title))){duplicates++;setRiskDrafts(prev=>prev.map(item=>normalize(item.title)===normalize(risk.title)?{...item,selected:false}:item));continue;}
+        const response=await fetch(endpoint,{method:"POST",headers:getClientAuthHeaders({"Content-Type":"application/json"}),body:JSON.stringify({...risk,status:"aberto"})});
         const payload=await response.json();
-        if(!response.ok)throw new Error(payload?.error || "Falha ao criar risco.");
-        created+=1;
-        setRiskDrafts(prev=>prev.map(item=>item.title.trim()===risk.title ? {...item,selected:false}:item));
+        if(!response.ok)throw Error(payload?.error||"Falha ao criar risco.");
+        created++;titles.add(normalize(risk.title));
+        setRiskDrafts(prev=>prev.map(item=>normalize(item.title)===normalize(risk.title)?{...item,selected:false}:item));
       }
       setRiskSavedIds(prev=>({...prev,[saveDialog.message.id]:true}));
       setSaveDialog(null);
-      showToast(`${created} risco(s) registrado(s) individualmente no projeto.`,"success");
+      showToast(created+" risco(s) cadastrado(s); "+duplicates+" já existente(s), sem duplicação.","success");
     } catch(error) {
-      showToast(`${created} de ${records.length} riscos registrados. ${error instanceof Error?error.message:"Falha no registro."} Revise a lista do projeto antes de tentar novamente para evitar duplicidades.`,"error");
+      showToast(created+" cadastrado(s), "+duplicates+" já existente(s). "+(error instanceof Error?error.message:"Falha no registro.")+" Revise os itens restantes antes de tentar novamente.","error");
     } finally {setRiskLoadingId(null);}
   }
 
