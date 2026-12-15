@@ -255,7 +255,7 @@ export function KairosSaveDialog({ core }: { core: KairosCore }) {
 
         {saveDialog.kind !== "choose" ? (
           <div className="mt-5 flex justify-end gap-2">
-            <button type="button" onClick={core.closeSaveDialog} className="workspace-button-secondary px-4 py-2 text-sm">Cancelar</button>
+            <button type="button" onClick={core.closeSaveDialog} disabled={isSaving} className="workspace-button-secondary px-4 py-2 text-sm">Cancelar</button>
             <button
               type="button"
               onClick={() => void (
@@ -268,7 +268,7 @@ export function KairosSaveDialog({ core }: { core: KairosCore }) {
               disabled={isSaving||blockWholeReportAsStory}
               className="workspace-button-primary px-4 py-2 text-sm"
             >
-              {isSaving ? "Salvando..." : "Confirmar e salvar"}
+              {isSaving ? "Salvando..." : saveDialog.kind==="risk"&&core.riskDrafts.length ? "Cadastrar "+core.riskDrafts.filter(r=>r.selected).length+" risco(s)" : "Confirmar e salvar"}
             </button>
           </div>
         ) : null}
