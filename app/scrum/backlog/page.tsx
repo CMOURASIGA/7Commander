@@ -1,4 +1,5 @@
 "use client";
+import {ReopenStory} from "@/components/scrum/reopen-story";
 import {StoryDailySelection} from "@/components/scrum/story-daily-selection";
 import {IconActionButton} from "@/components/ui/icon-action-button";
 import { AgileWorkspaceNav } from "@/components/scrum/agile-workspace-nav";
@@ -244,6 +245,7 @@ export default function BacklogPage(){
     {assignmentHistoryStatus&&<p className="mt-2 text-xs text-(--text-secondary)">{assignmentHistoryStatus}</p>}
     {assignmentHistory.map((h,index)=><p key={index} className="mt-2 text-xs text-(--text-secondary)">{new Date(h.changed_at).toLocaleString("pt-BR")} · {h.previous_responsible||"Não atribuído"} → {h.new_responsible||"Não atribuído"}</p>)}
    </section>}
+   {opened?.story?.workflow_stage==="closed"&&!isLocked&&!readOnly&&<ReopenStory key={opened.id} projectId={data.projectId} storyId={opened.id} disabled={saving} onReopened={async()=>{setDrawerOpen(false);await Promise.all([data.refresh(),loadItems()])}}/>}
    {opened?.story&&<section className="mt-5 border-t border-(--border) pt-3"><h3 className="font-semibold text-sm">Histórico de comentários</h3>{allComments.map(c=><div key={c.id} className="mt-2 rounded-lg bg-(--bg-muted) p-3 text-xs"><p className="text-(--text-secondary)">{c.author_email} · {new Date(c.created_at).toLocaleString("pt-BR")}</p><p className="mt-1 whitespace-pre-wrap">{c.content}</p></div>)}{!isLocked&&!readOnly&&<><textarea className="workspace-input mt-3 w-full" rows={3} placeholder="Registrar acompanhamento..." value={comment} onChange={e=>setComment(e.target.value)}/><button className="workspace-button-secondary mt-2 px-3 py-2 text-xs" disabled={saving||!comment.trim()} onClick={()=>void addComment()}>Comentar</button></>}</section>}
   </aside></div>}
  </section>;
