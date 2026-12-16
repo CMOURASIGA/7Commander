@@ -72,6 +72,7 @@ export async function middleware(request:NextRequest) {
   // Exempt only these two exact paths/method from the browser session guard.
   // Public report handler authenticates its own revocable, scoped capability.
   if(request.nextUrl.pathname==='/relatorios/sprints' && ['GET','POST'].includes(request.method))return secureNext();
+  if(request.nextUrl.pathname==='/r' && request.method==='GET')return secureNext();
   const signedRevocationRoute =
     (request.nextUrl.pathname==="/api/integrations/7service/revocation" ||
      request.nextUrl.pathname==="/api/integrations/7service/account-status") &&

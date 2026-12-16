@@ -1,7 +1,28 @@
-export type RiskDraft = { title: string; description: string; selected: boolean };
+export type RiskDraft = { title: string; description: string; selected: boolean; impact?: string; probability?: string; mitigation?: string; owner?: string };
 
 /** Extract discrete risks from Kairos Markdown, stopping at actions/next steps. */
 export function parseRiskDrafts(markdown: string): RiskDraft[] {
+  const structured: RiskDraft[] = [];
+  let draft: RiskDraft | null = null;
+  let field: "impact"|"probability"|"mitigation"|"owner"|"description"|null = null;
+  let recognized = false;
+  const flushStructured = () => { if(draft?.title.trim()) structured.push(draft); draft=null; field=null; };
+  for(const raw of markdown.split(/\r?\n/)){
+    const line=raw.replace(/\*\*/g,"").replace(/^\s*(?:#{1,6}\s+|[-*+•]\s+)/,"").trim();
+    if(/^(?:próximos passos|recomendações|conclusão)\s*:?$/i.test(line)){flushStructured();break;}
+    if(/^risco\s+\d+\s*[:.)-]?\s*$/i.test(line)){recognized=true;flushStructured();draft={title:"",description:"",selected:true};continue;}
+    const m=line.match(/^(t[ií]tulo|impacto|probabilidade|respons[aá]vel|(?:plano de )?mitiga[cç][aã]o|descri[cç][aã]o)\s*:\s*(.*)$/i);
+    if(m){
+      const key=m[1].normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+      if(key==="titulo"){recognized=true;if(draft?.title)flushStructured();draft??={title:"",description:"",selected:true};draft.title=m[2].trim();field=null;continue;}
+      if(!draft)continue;
+      field=key==="impacto"?"impact":key==="probabilidade"?"probability":key==="responsavel"?"owner":key.includes("mitigacao")?"mitigation":"description";
+      draft[field]=m[2].trim();continue;
+    }
+    if(draft&&field&&line&&!/^[-_]{3,}$/.test(line))draft[field]=[draft[field],line].filter(Boolean).join("\n");
+  }
+  flushStructured();
+  if(recognized)return structured.slice(0,50);
   const out: RiskDraft[] = [];
   let current: RiskDraft | null = null;
   let inRiskBlock = false;

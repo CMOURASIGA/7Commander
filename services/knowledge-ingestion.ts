@@ -13,6 +13,7 @@ type IngestInput = {
   mimeType: string;
   fileBuffer: ArrayBuffer;
   notes?: string;
+  enrichProject?: boolean;
 };
 
 type IngestResult = {
@@ -20,6 +21,7 @@ type IngestResult = {
   summary: string;
   projectUpdated: boolean;
   appliedFields: string[];
+  warning?: string;
 };
 
 function normalizeText(value: string): string {
@@ -297,18 +299,21 @@ export async function ingestProjectKnowledgeFromFile(input: IngestInput): Promis
     content: summary,
   });
 
-  const enrichment = await enrichProjectFromContent({
+  let enrichment:{updated:boolean;appliedFields:string[]}={updated:false,appliedFields:[]};
+  let warning:string|undefined;
+  if(input.enrichProject!==false)try{enrichment = await enrichProjectFromContent({
     userId: input.userId,
     userEmail: input.userEmail,
     projectId: input.projectId,
     content: mergedContent,
     notes: input.notes,
-  });
+  });}catch{warning="Conteúdo importado; atualização automática dos campos não concluída.";}
 
   return {
     title,
     summary: summary.slice(0, 600),
     projectUpdated: enrichment.updated,
     appliedFields: enrichment.appliedFields,
+    warning,
   };
 }

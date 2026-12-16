@@ -9,7 +9,9 @@ test("documents upload is visible in Documents tab but locked during local read-
   expect(source).toContain("Documentos do projeto");
   expect(source).toContain("Adicionar documento");
   expect(source).toContain('disabled={documentWriteBlocked || !activeProjectId}');
-  expect(source).toContain('disabled={!ingestFile || ingesting}');
+  expect(source).toContain('disabled={!ingestFiles.some(item=>item.status!=="done")||ingesting||preparingFiles||ingestProject!==activeProjectId}');
+  expect(source).toContain('openRoutine === "ingestion" && !documentWriteBlocked');
+  expect(source).toContain('if(documentWriteBlocked||!activeProjectId||ingestProject!==activeProjectId||ingesting||preparingFiles)return;');
   expect(source).not.toContain('title="Ingestao de arquivos"');
 });
 

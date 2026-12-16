@@ -15,6 +15,8 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import {ActionIcon} from "@/components/ui/action-icon";
 import {ProjectStakeholdersEditor} from "@/components/projects/project-stakeholders-editor";
 import {ProjectOverview,riskSeverity} from "@/components/projects/project-overview";
+import {prepareDocuments,type BatchItem} from "@/lib/document-ingest-batch";
+import {uploadError} from "@/lib/document-ingest-policy";
 
 const STATUS_LABELS: Record<DecisionStatus, string> = {
   aberta: "Aberta",
@@ -33,6 +35,10 @@ type ProjectSummary = {
   status: string;
   description: string;
   objective: string;
+  plannedStartDate?:string|null;
+  goLivePlanned?:string|null;
+  goLiveRevised?:string|null;
+  goLiveActual?:string|null;
   context: string;
   stakeholders: string;
   maturity: string;
@@ -217,7 +223,11 @@ export default function ProjectsPage() {
   });
   const [decisionHistoryById, setDecisionHistoryById] = useState<Record<string, DecisionHistoryItem[]>>({});
   const [historyLoadingId, setHistoryLoadingId] = useState<string | null>(null);
-  const [ingestFile, setIngestFile] = useState<File | null>(null);
+  const [ingestFiles,setIngestFiles]=useState<BatchItem[]>([]);
+  const [preparingFiles,setPreparingFiles]=useState(false);
+  const [ingestWarnings,setIngestWarnings]=useState<string[]>([]);
+  const [ingestProject,setIngestProject]=useState<string|null>(null);
+  const [allowEnrichment,setAllowEnrichment]=useState(false);
   const [ingestNotes, setIngestNotes] = useState("");
   const [ingesting, setIngesting] = useState(false);
   const [ingestStatus, setIngestStatus] = useState<string | null>(null);
@@ -251,6 +261,10 @@ export default function ProjectsPage() {
     name: "",
     description: "",
     objective: "",
+    plannedStartDate:"",
+    goLivePlanned:"",
+    goLiveRevised:"",
+    goLiveActual:"",
     context: "",
     stakeholders: "",
     maturity: "",
@@ -597,44 +611,37 @@ export default function ProjectsPage() {
     }
   }
 
+  async function selectDocuments(files:File[]) {
+    if(!activeProjectId||documentWriteBlocked||ingesting||preparingFiles)return;
+    setPreparingFiles(true);setIngestFiles([]);setIngestWarnings([]);setIngestStatus(null);setAllowEnrichment(false);setIngestProject(activeProjectId);
+    try{const prepared=await prepareDocuments(files);setIngestFiles(prepared.items);setIngestWarnings(prepared.warnings);}
+    catch{setIngestStatus("Não foi possível preparar os arquivos.");}
+    finally{setPreparingFiles(false);}
+  }
   async function handleIngestKnowledge() {
-    if (documentWriteBlocked || !activeProjectId || !ingestFile || ingesting) return;
-    setIngesting(true);
-    setIngestStatus(null);
-
-    try {
-      const formData = new FormData();
-      formData.append("file", ingestFile);
-      formData.append("projectId", activeProjectId);
-      if (ingestNotes.trim()) {
-        formData.append("notes", ingestNotes.trim());
+    if(documentWriteBlocked||!activeProjectId||ingestProject!==activeProjectId||ingesting||preparingFiles)return;
+    const pending=ingestFiles.map((item,index)=>({item,index})).filter(({item})=>item.status!=="done");
+    if(!pending.length)return;
+    const projectId=activeProjectId;
+    setIngesting(true);setIngestStatus("Iniciando importação...");
+    let done=0,failed=0;
+    try{
+      for(const {item,index} of pending){
+        try{
+          const formData=new FormData();
+          formData.append("file",item.file);formData.append("projectId",projectId);
+          formData.append("enrichProject",allowEnrichment&&ingestFiles.length===1?"true":"false");
+          if(ingestNotes.trim())formData.append("notes",ingestNotes.trim());
+          const response=await measuredFetch("/api/knowledge/ingest",{method:"POST",headers:getClientAuthHeaders(),body:formData});
+          const payload=await response.json().catch(()=>null);
+          if(!response.ok||!payload?.data)throw Error(uploadError(response.status,payload?.error));
+          done++;setIngestFiles(prev=>prev.map((x,i)=>i===index?{...x,status:"done",message:payload.data.warning||"Conteúdo importado."}:x));
+        }catch(error){failed++;setIngestFiles(prev=>prev.map((x,i)=>i===index?{...x,status:"failed",message:error instanceof Error?error.message:"Falha na importação."}:x));}
+        setIngestStatus((done+failed)+"/"+pending.length+" processados: "+done+" importados, "+failed+" com falha.");
       }
-
-      const response = await measuredFetch("/api/knowledge/ingest", {
-        method: "POST",
-        headers: getClientAuthHeaders(),
-        body: formData,
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload?.error || "Erro ao ingerir arquivo.");
-
-      const appliedFields = Array.isArray(payload?.data?.appliedFields)
-        ? payload.data.appliedFields.join(", ")
-        : "";
-      const updatedMessage = payload?.data?.projectUpdated
-        ? `Projeto atualizado (${appliedFields || "campos principais"}).`
-        : "Conteudo ingerido, sem atualizacao estrutural necessaria.";
-      const summary = String(payload?.data?.summary ?? "").trim();
-      setIngestStatus(summary ? `${updatedMessage} Trecho lido: ${summary.slice(0, 220)}...` : updatedMessage);
-      setIngestFile(null);
-      setIngestNotes("");
-      await loadProjects();
-      await loadKnowledge(activeProjectId);
-    } catch (error) {
-      setIngestStatus(error instanceof Error ? error.message : "Falha na ingestao.");
-    } finally {
-      setIngesting(false);
-    }
+      await loadProjects();await loadKnowledge(projectId);
+    }catch{setIngestStatus("Processamento finalizado. Não foi possível atualizar a lista; recarregue a página.");}
+    finally{setIngesting(false);}
   }
 
   async function handleSaveProjectDetails() {
@@ -650,6 +657,10 @@ export default function ProjectsPage() {
           name: projectForm.name.trim(),
           description: projectForm.description.trim(),
           objective: projectForm.objective.trim(),
+          plannedStartDate:projectForm.plannedStartDate||null,
+          goLivePlanned:projectForm.goLivePlanned||null,
+          goLiveRevised:projectForm.goLiveRevised||null,
+          goLiveActual:projectForm.goLiveActual||null,
           context: projectForm.context.trim(),
           stakeholders: projectForm.stakeholders.trim(),
           maturity: projectForm.maturity.trim(),
@@ -759,6 +770,10 @@ export default function ProjectsPage() {
       name: selectedProject.name ?? "",
       description: selectedProject.description ?? "",
       objective: selectedProject.objective ?? "",
+      plannedStartDate:selectedProject.plannedStartDate||"",
+      goLivePlanned:selectedProject.goLivePlanned||"",
+      goLiveRevised:selectedProject.goLiveRevised||"",
+      goLiveActual:selectedProject.goLiveActual||"",
       context: selectedProject.context ?? "",
       stakeholders: selectedProject.stakeholders ?? "",
       maturity: selectedProject.maturity ?? "",
@@ -1079,14 +1094,18 @@ export default function ProjectsPage() {
            {openRoutine === "ingestion" && !documentWriteBlocked ? <div className="mt-4 space-y-3 border-t border-(--border) pt-4">
              <p className="text-xs text-(--text-secondary)">A ingestão extrai conteúdo e pode atualizar campos do projeto. Não é armazenamento do arquivo original.</p>
              <label className="workspace-button-secondary inline-flex cursor-pointer text-xs">
-               Selecionar arquivo para análise
-               <input type="file" className="hidden" onChange={event=>setIngestFile(event.target.files?.[0]??null)}/>
+               Selecionar arquivos ou ZIP
+               <input type="file" multiple accept=".zip,.pdf,.docx,.txt,.md,.csv,.json,.xml,.yaml,.yml,.bpmn,.png,.jpg,.jpeg,.webp,.gif,.mp3,.wav,.m4a,.ogg,.webm" disabled={ingesting||preparingFiles} className="hidden" onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value="";if(files.length)void selectDocuments(files)}}/>
              </label>
-             <p className="text-xs">{ingestFile ? `Selecionado: ${ingestFile.name}` : "Nenhum arquivo selecionado"}</p>
-             <input className="workspace-input text-xs" value={ingestNotes} onChange={event=>setIngestNotes(event.target.value)}
+             <p className="text-xs">{preparingFiles?"Preparando arquivos...":ingestFiles.length+" arquivo(s) preparado(s). Limites: 4 MiB por arquivo, 32 MiB por ZIP, 100 arquivos / 64 MiB por lote."}</p>
+              {ingestProject&&ingestProject!==activeProjectId?<p role="alert" className="text-xs">Selecione novamente os arquivos para este projeto.</p>:null}
+              {ingestWarnings.length>0&&<ul className="max-h-40 overflow-auto text-xs">{ingestWarnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>}
+              {ingestFiles.length>0&&<ul className="max-h-64 overflow-auto space-y-1 text-xs">{ingestFiles.map((item,i)=><li key={i} className="break-all">{item.label} · {item.status==="done"?"Importado":item.status==="failed"?"Falha":"Pendente"}{item.message?" · "+item.message:""}</li>)}</ul>}
+              {ingestFiles.length===1&&<label className="text-xs"><input type="checkbox" checked={allowEnrichment} disabled={ingesting} onChange={e=>setAllowEnrichment(e.target.checked)}/> Permitir atualização automática dos campos do projeto</label>}
+             <input className="workspace-input text-xs" value={ingestNotes} disabled={ingesting||preparingFiles} onChange={event=>setIngestNotes(event.target.value)}
                placeholder="Orientações opcionais para a extração"/>
-             <button type="button" className="workspace-button-primary disabled:opacity-50" disabled={!ingestFile || ingesting}
-               onClick={()=>void handleIngestKnowledge()}>{ingesting?"Processando...":"Analisar e importar conteúdo"}</button>
+             <button type="button" className="workspace-button-primary disabled:opacity-50" disabled={!ingestFiles.some(item=>item.status!=="done")||ingesting||preparingFiles||ingestProject!==activeProjectId}
+               onClick={()=>void handleIngestKnowledge()}>{ingesting?"Processando...":ingestFiles.some(item=>item.status==="failed")?"Reprocessar pendentes e falhas":"Analisar e importar conteúdo"}</button>
              {ingestStatus ? <p role="status" className="text-xs">{ingestStatus}</p> : null}
            </div> : null}
          </section>
@@ -1122,7 +1141,7 @@ export default function ProjectsPage() {
             </p>
             {documentWriteBlocked ? <p className="text-xs text-(--text-secondary)">Somente leitura: informações disponíveis para consulta. A edição está desabilitada.</p> : null}
             <div className="flex justify-end">{!documentWriteBlocked&&<button type="button" className="workspace-button-secondary" onClick={()=>setEditProjectOpen(v=>!v)}>{editProjectOpen?"Voltar à consulta":"Editar projeto"}</button>}</div>
-            {!editProjectOpen&&<div className="grid gap-3 lg:grid-cols-2">{[["Nome",selectedProject.name],["Cliente",selectedProject.clientName],["Descrição",selectedProject.description],["Objetivo",selectedProject.objective],["Contexto",selectedProject.context],["Fase",selectedProject.maturity]].map(([label,value])=><div key={label} className="rounded-lg border border-(--border) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value||"Não informado"}</p></div>)}<div className="lg:col-span-2"><ProjectStakeholdersEditor key={"read-"+activeProjectId} value={selectedProject.stakeholders} onChange={()=>{}} readOnly={true}/></div></div>}
+            {!editProjectOpen&&<div className="grid gap-3 lg:grid-cols-2">{[["Nome",selectedProject.name],["Cliente",selectedProject.clientName],["Descrição",selectedProject.description],["Objetivo",selectedProject.objective],["Contexto",selectedProject.context],["Fase",selectedProject.maturity],["Início planejado",selectedProject.plannedStartDate],["Go Live planejado",selectedProject.goLivePlanned],["Go Live revisado",selectedProject.goLiveRevised],["Go Live realizado",selectedProject.goLiveActual]].map(([label,value])=><div key={label} className="rounded-lg border border-(--border) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="mt-1 whitespace-pre-wrap text-sm">{value||"Não informado"}</p></div>)}<div className="lg:col-span-2"><ProjectStakeholdersEditor key={"read-"+activeProjectId} value={selectedProject.stakeholders} onChange={()=>{}} readOnly={true}/></div></div>}
             <fieldset disabled={documentWriteBlocked} className={editProjectOpen?"space-y-2":"hidden"}>
             <input
               value={projectForm.name}
@@ -1160,6 +1179,7 @@ export default function ProjectsPage() {
               placeholder="Contexto"
               className="min-h-20 w-full rounded-lg border border-(--border) px-3 py-2 text-xs outline-none focus:border-(--accent)"
             />
+            <section className="grid gap-3 rounded-lg border border-(--border) p-3 sm:grid-cols-2"><h3 className="font-semibold sm:col-span-2">Planejamento do projeto</h3><label className="text-sm">Início planejado<input type="date" className="mt-1 block w-full rounded border border-(--border) p-2" value={projectForm.plannedStartDate} onChange={e=>setProjectForm(prev=>({...prev,plannedStartDate:e.target.value}))}/></label><label className="text-sm">Go Live planejado<input type="date" className="mt-1 block w-full rounded border border-(--border) p-2" value={projectForm.goLivePlanned} onChange={e=>setProjectForm(prev=>({...prev,goLivePlanned:e.target.value}))}/></label><label className="text-sm">Go Live revisado<input type="date" className="mt-1 block w-full rounded border border-(--border) p-2" value={projectForm.goLiveRevised} onChange={e=>setProjectForm(prev=>({...prev,goLiveRevised:e.target.value}))}/></label><label className="text-sm">Go Live realizado<input type="date" className="mt-1 block w-full rounded border border-(--border) p-2" value={projectForm.goLiveActual} onChange={e=>setProjectForm(prev=>({...prev,goLiveActual:e.target.value}))}/></label></section>
             <ProjectStakeholdersEditor
               key={activeProjectId||"project"}
               value={projectForm.stakeholders}

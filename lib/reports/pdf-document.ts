@@ -126,7 +126,7 @@ class DocumentComposer{
   const headers=Array.from(rawRows[0].querySelectorAll("th,td")).map(cellText);
   if(!headers.length)return;
   const columns=headers.length;
-  const widths=this.team&&(table.classList.contains("meeting-action-table")||table.classList.contains("team-action-table"))?[.55,.26,.19]:table.classList.contains("sprint-summary-table")?(this.team?[.27,.22,.15,.15,.10,.11]:[.28,.24,.15,.15,.09,.09]):table.classList.contains("team-stories-table")?[.28,.17,.12,.11,.15,.17]:columns===6?[.12,.25,.12,.15,.11,.25]:columns===4?[.19,.27,.28,.26]:Array(columns).fill(1/columns);
+  const widths=table.classList.contains("operational-kanban-table")?[.46,.17,.19,.18]:this.team&&(table.classList.contains("meeting-action-table")||table.classList.contains("team-action-table"))?[.55,.26,.19]:table.classList.contains("sprint-summary-table")?(this.team?[.27,.22,.15,.15,.10,.11]:[.28,.24,.15,.15,.09,.09]):table.classList.contains("team-stories-table")?[.28,.17,.12,.11,.15,.17]:columns===6?[.12,.25,.12,.15,.11,.25]:columns===4?[.19,.27,.28,.26]:Array(columns).fill(1/columns);
   const isMatrix=table.classList.contains("risk-matrix");
   const drawRow=(values:string[],header=false,rowIndex=0)=>{
    const size=header?7.7:8.2,pad=6,lineHeight=size*1.4;
@@ -206,7 +206,7 @@ class DocumentComposer{
   this.renderNode(element);
  }
  private renderNode(element:Element){
-  if(element.matches(".actions,.pdf-hide,.foot,script,style,noscript"))return;
+  if(element.matches(".actions,.pdf-hide,.foot,.client-report .report-nav,.client-report .present-controls,.client-report button,script,style,noscript"))return;
   const tag=element.tagName.toLowerCase();
   if(this.sprintReport&&element.classList.contains("chart-row")){
    const label=element.firstElementChild?.textContent?.trim()||"",value=element.lastElementChild?.textContent?.trim()||"";
@@ -222,6 +222,37 @@ class DocumentComposer{
   if(this.team&&element.classList.contains("risk-plan")){const title=element.querySelector("h4")?.textContent?.trim()||"";const paragraphs=Array.from(element.querySelectorAll(":scope > p")).map(p=>p.textContent?.trim()||"");const height=14+this.wrap(title,WIDTH,9.2,true).length*9.2*1.52+paragraphs.reduce((sum,p,i)=>sum+this.wrap(p,WIDTH,i===0?8:8.7).length*(i===0?8:8.7)*1.36+4,0);if(height< PAGE_H-TOP-BOTTOM-50)this.reserve(height+6);this.rule(this.y);this.y+=5;this.paragraph(title,{size:9.2,bold:true,space:3});for(const [i,p] of paragraphs.entries())this.paragraph(p,{size:i===0?8:8.7,color:i===0?"617a91":"344a61",space:4});this.y+=3;return;}
   if(this.team&&element.classList.contains("risk-annex")&&this.y>TOP+100)this.newPage();
   if(tag==="img")return;
+  if(element.classList.contains("timeline-axis-compact")||element.classList.contains("timeline-axis")){
+   const axis=element.classList.contains("timeline-axis-compact")?element.querySelector(".timeline-axis")||element:element;
+   const compact=element.classList.contains("timeline-axis-compact")||axis.classList.contains("is-compact");
+   const ticks=Array.from(axis.querySelectorAll(".timeline-ticks > span")).map(el=>el.textContent||"").filter(Boolean);
+   this.reserve(55);const x=compact?LEFT+104:LEFT,w=compact?WIDTH-104:WIDTH;
+   const marker=axis.getAttribute("data-marker"),label=axis.getAttribute("data-label")||"";
+   if(marker!==null&&marker!==""&&label){const mx=x+w*Math.max(0,Math.min(100,Number(marker)||0))/100;const labelX=Math.max(x,Math.min(x+w-112,mx-45));this.text(labelX,this.y,label,8,true,"173a59");this.rect(mx,this.y+4,1,8,"173a59");this.y+=17;}
+   ticks.forEach((t,i)=>{const p=i/Math.max(1,ticks.length-1);this.text(x+p*(w-24),this.y,t,7,false,"536c85");});
+   this.y+=13;return;
+  }
+  if(element.classList.contains("timeline-compact-row")){
+   const label=element.querySelector(".timeline-label")?.textContent||"",note=element.querySelector(".timeline-note")?.textContent||"";
+   const percent=(key:string)=>Math.max(0,Math.min(100,Number(element.getAttribute(key))||0));
+   const left=percent("data-left"),width=Math.min(100-left,percent("data-width"));
+   const raw=element.getAttribute("data-color")||"",color=/^[0-9a-f]{6}$/i.test(raw)?raw:"5385bb";
+   const lines=this.wrap(label,96,8,true);const h=Math.max(25,lines.length*10+14);
+   this.reserve(h);lines.forEach((line,i)=>this.text(LEFT,this.y+i*10,line,8,true));this.text(LEFT,this.y+lines.length*10,note,7,false,"536c85");
+   const x=LEFT+104,w=WIDTH-104;this.rect(x,this.y+4,w,12,"edf2f6");this.rect(x+w*left/100,this.y+4,w*width/100,12,color);
+   if(element.getAttribute("data-marker"))this.rect(x+w*percent("data-marker")/100,this.y+3,1,14,"173a59");
+   this.y+=h;return;
+  }
+  if(element.classList.contains("timeline-row")){
+   const label=element.querySelector(".timeline-label")?.textContent||"",note=element.querySelector(".timeline-note")?.textContent||"";
+   const percent=(key:string)=>Math.max(0,Math.min(100,Number(element.getAttribute(key))||0));
+   const left=percent("data-left"),width=Math.min(100-left,percent("data-width"));
+   const raw=element.getAttribute("data-color")||"",color=/^[0-9a-f]{6}$/i.test(raw)?raw:"5385bb";
+   this.reserve(70);this.paragraph(label,{size:9,bold:true,space:3});this.paragraph(note,{size:8,space:4});
+   this.rect(LEFT,this.y,WIDTH,10,"e4ebf1");this.rect(LEFT+WIDTH*left/100,this.y,WIDTH*width/100,10,color);
+   if(element.getAttribute("data-marker"))this.rect(LEFT+WIDTH*percent("data-marker")/100,this.y,1,10,"173a59");
+   this.y+=18;return;
+  }
   if(element.classList.contains("sprint-points-chart")){this.sprintChart(element);return;}
   if(tag==="table"){this.table(element as HTMLTableElement);return;}
   if(element.classList.contains("metrics")){this.metrics(element);return;}

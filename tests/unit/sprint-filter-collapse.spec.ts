@@ -11,12 +11,21 @@ test("Sprint filters preserve parent collapse and expand behavior",()=>{
  expect(page).toContain('onClick={()=>setCollapsed([])}>Expandir');
 });
 
-test("Client report selection does not depend on publishing",()=>{
+test("Client report selects official records directly and only approved editorial complements",()=>{
  const page=readFileSync(resolve(process.cwd(),"app/status-report/page.tsx"),"utf8");
  const source=readFileSync(resolve(process.cwd(),"lib/reports/client-report-candidates.ts"),"utf8");
  expect(page).toContain('aria-label="Seleção única de conteúdo do projeto"');
  expect(page).toContain('Não é necessário publicar ou despublicar.');
  expect(page).not.toContain('<PublicFactsEditor');
  expect(page).not.toContain('Despublicar tudo');
- expect(source).not.toContain('.eq("approved_for_client",true)');
+ const editorialQuery=source.split("\n").find(line=>line.includes('db.from("project_report_public_facts")'));
+ expect(editorialQuery).toContain('.eq("approved_for_client",true)');
+ expect(editorialQuery).toContain('.eq("project_id",projectId).eq("organization_id",org)');
+ expect(source.match(/\.eq\("approved_for_client",true\)/g)).toHaveLength(1);
+ expect(source).toContain('listTaskBoard({projectId,userId:actor.userId,userEmail:actor.userEmail})');
+ expect(source).toContain('for(const x of board.columns.flatMap(column=>column.cards))');
+ expect(source).toContain('for(const sprint of report.scrum.sprints)');
+ expect(source).toContain('for(const x of decisions)');
+ expect(source).toContain('if(!["objective","benefit","risk"].includes(x.kind))continue;');
+ expect(source).toContain('for(const x of approvedFacts.data||[])');
 });

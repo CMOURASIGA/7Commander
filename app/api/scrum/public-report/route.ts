@@ -26,9 +26,9 @@ async function manage(req:NextRequest,write:boolean){
  if(body.html!==true&&body.pdf!==true)return reply({error:"Selecione um formato."},400);
 
  const options={directory:true,html:body.html===true,pdf:body.pdf===true,stories:body.stories===true,tasks:body.stories===true&&body.tasks===true,criteria:body.stories===true&&body.criteria===true,description:body.stories===true&&body.description===true,kanban:body.kanban===true};
- const token=randomBytes(32).toString("hex"),expires_at="9999-12-31T23:59:59.000Z";
+ const token=randomBytes(16).toString("base64url"),expires_at="9999-12-31T23:59:59.000Z";
  const r=await db.from("public_sprint_report_links").upsert({organization_id:org,project_id:projectId,environment,token_hash:createHash("sha256").update(token).digest("hex"),expires_at,options,created_by:userId,created_at:new Date().toISOString()},{onConflict:"organization_id,project_id,environment"});
- return r.error?reply({error:"Falha ao liberar relatório."},503):reply({data:{active:true,options}});
+ return r.error?reply({error:"Falha ao liberar relatório."},503):reply({data:{active:true,options,token}});
 }
 export async function GET(req:NextRequest){try{return await manage(req,false)}catch{return reply({error:"Compartilhamento indisponível."},503)}}
 export async function POST(req:NextRequest){try{return await manage(req,true)}catch{return reply({error:"Compartilhamento indisponível."},503)}}
