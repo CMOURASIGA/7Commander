@@ -4,6 +4,7 @@ import {getSupabaseServerClient} from "@/lib/supabase/server";
 import {listProjects,getProjectById,getProjectAccessRole} from "@/services/project-service";
 import {TENANT_SCHEMA_READY,requireEffectiveTenant} from "@/lib/tenant-runtime";
 import {CONSULT_ORG_ID} from "@/lib/consult-workspace";
+import {isDailyStoryEligible} from "@/lib/scrum/daily-eligibility";
 export const dynamic="force-dynamic";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private,no-store"}});
@@ -27,10 +28,11 @@ export async function GET(req:NextRequest){
  if(projectId||storyId){
  if(!projectId||!storyId||!uuid.test(projectId)||!uuid.test(storyId))return fail("US inválida.");
  if(!await canRead(ctx,projectId))return fail("Acesso negado.",403);
- const story=await db.from("scrum_user_stories").select("id").eq("organization_id",org).eq("project_id",projectId).eq("id",storyId).maybeSingle();
+ const story=await db.from("scrum_user_stories").select("id,workflow_stage").eq("organization_id",org).eq("project_id",projectId).eq("id",storyId).maybeSingle();
  if(story.error||!story.data)return fail("US não encontrada.",404);
+ if(!isDailyStoryEligible(story.data.workflow_stage))return reply({data:{selected:false,eligible:false}});
  const sel=await db.from("scrum_story_daily_selections").select("story_id").eq("organization_id",org).eq("user_id",userId).eq("project_id",projectId).eq("story_id",storyId).maybeSingle();
- return sel.error?fail("Pauta de US indisponível.",503):reply({data:{selected:!!sel.data}});
+ return sel.error?fail("Pauta de US indisponível.",503):reply({data:{selected:!!sel.data,eligible:true}});
  }
  const projects=(await listProjects(userId,userEmail)).filter(p=>p.status==="ativo");
  if(!projects.length)return reply({data:[]});
@@ -41,7 +43,7 @@ export async function GET(req:NextRequest){
  const selected=new Set(sel.data.map(s=>s.project_id+":"+s.story_id));
  const stories=await db.from("scrum_user_stories").select("id,project_id,title,responsible,due_date,workflow_stage,blocked,blocker_reason").eq("organization_id",org).in("project_id",ids).in("id",sel.data.map(s=>s.story_id));
  if(stories.error)return fail("Falha ao consultar US selecionadas.",503);
- return reply({data:(stories.data||[]).filter(s=>selected.has(s.project_id+":"+s.id)).map(s=>({...s,projectName:names.get(s.project_id)||"Projeto"})).sort((a,b)=>a.projectName.localeCompare(b.projectName)||a.title.localeCompare(b.title))});
+ return reply({data:(stories.data||[]).filter(s=>selected.has(s.project_id+":"+s.id)&&isDailyStoryEligible(s.workflow_stage)).map(s=>({...s,projectName:names.get(s.project_id)||"Projeto"})).sort((a,b)=>a.projectName.localeCompare(b.projectName)||a.title.localeCompare(b.title))});
  }catch{return fail("Pauta de US indisponível.",503);}
 }
 export async function POST(req:NextRequest){
@@ -52,8 +54,9 @@ export async function POST(req:NextRequest){
  if(!body||typeof body.projectId!=="string"||typeof body.storyId!=="string"||!uuid.test(body.projectId)||!uuid.test(body.storyId)||typeof body.selected!=="boolean")return fail("Seleção inválida.");
  const {projectId,storyId,selected}=body;
  if(!await canRead(ctx,projectId))return fail("Acesso negado.",403);
- const story=await db.from("scrum_user_stories").select("id").eq("organization_id",org).eq("project_id",projectId).eq("id",storyId).maybeSingle();
+ const story=await db.from("scrum_user_stories").select("id,workflow_stage").eq("organization_id",org).eq("project_id",projectId).eq("id",storyId).maybeSingle();
  if(story.error||!story.data)return fail("US não encontrada.",404);
+ if(selected&&!isDailyStoryEligible(story.data.workflow_stage))return fail("US concluída ou cancelada não pode integrar a Daily.",409);
  const result=selected?await db.from("scrum_story_daily_selections").upsert({organization_id:org,project_id:projectId,story_id:storyId,user_id:userId},{onConflict:"organization_id,user_id,story_id",ignoreDuplicates:true}):await db.from("scrum_story_daily_selections").delete().eq("organization_id",org).eq("project_id",projectId).eq("story_id",storyId).eq("user_id",userId);
  return result.error?fail("Não foi possível salvar a pauta.",503):reply({data:{selected}});
  }catch{return fail("Pauta de US indisponível.",503);}
