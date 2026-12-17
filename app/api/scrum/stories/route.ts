@@ -8,8 +8,8 @@ import {isEligibleProjectAssignee} from "@/lib/tenant-assignee-authorization";
 
 export const dynamic="force-dynamic";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const stages=["new","review","rework","ready","active","resolved","closed","rejected"];
-const transitions:Record<string,string[]>={new:["ready"],ready:["active","review"],review:["ready"],active:["resolved"],resolved:["closed","rejected"],rejected:["ready"],closed:[],rework:["ready"]};
+const stages=["new","review","rework","ready","active","resolved","closed","rejected","cancelled"];
+const transitions:Record<string,string[]>={new:["ready","cancelled"],ready:["active","review","cancelled"],review:["ready","cancelled"],active:["resolved","cancelled"],resolved:["closed","rejected","cancelled"],rejected:["ready","cancelled"],closed:[],rework:["ready","cancelled"],cancelled:[]};
 const validDate=(x:unknown)=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!isNaN(Date.parse(x+"T12:00:00Z"))&&new Date(x+"T12:00:00Z").toISOString().slice(0,10)===x;
 const respond=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"private,no-store"}});
 const fail=(error:string,status=400)=>respond({error},status);
@@ -67,6 +67,16 @@ export async function POST(req:NextRequest){
   if(locked.error)return fail(locked.error,409);
   if(locked.status==="closed")return fail("US de Sprint encerrada: histórico protegido.",409);
 
+  if(current?.workflow_stage==="cancelled"&&action!=="comment")return fail("US cancelada: histórico protegido.",409);
+  if(action==="update"&&body.stage==="cancelled"){
+    if(!current||!transitions[current.workflow_stage]?.includes("cancelled"))return fail("US não pode ser cancelada nesta situação.",409);
+    const reason=typeof body.transitionComment==="string"?body.transitionComment.trim():"";
+    if(!reason||reason.length>3500)return fail("Informe o motivo do cancelamento (até 3500 caracteres).",400);
+    if(!auth.userEmail)return fail("Autor não identificado.",403);
+    const result=await db.rpc("scrum_cancel_story_controlled",{p_org:org,p_project:projectId,p_story:storyId,p_actor:auth.userEmail,p_reason:reason,p_expected_updated_at:current.updated_at});
+    if(result.error)return fail("Cancelamento indisponível ou US alterada. Atualize e tente novamente.",409);
+    return respond({data:result.data});
+  }
   if(action==="reopen"){
     if(context.role!=="owner")return fail("Somente o proprietário do projeto pode reabrir uma US.",403);
     if(!current||current.workflow_stage!=="closed")return fail("Somente uma US encerrada pode ser reaberta.",409);
@@ -105,6 +115,7 @@ export async function POST(req:NextRequest){
   const priority=body.priority===undefined?current?.priority||"media":String(body.priority);
   if(!["baixa","media","alta","critica"].includes(priority))return fail("Prioridade inválida.");
   const stage=body.stage===undefined?current?.workflow_stage||"new":String(body.stage);
+  if(action==="create"&&stage==="cancelled")return fail("Crie a US antes de cancelar.");
   if(!stages.includes(stage))return fail("Etapa inválida.");
   if(current&&stage!==current.workflow_stage&&!transitions[current.workflow_stage]?.includes(stage))return fail("Transição não permitida: "+current.workflow_stage+" para "+stage,409);
   // A sprint é a fonte oficial do cronograma da US. Nunca confiar em datas do cliente

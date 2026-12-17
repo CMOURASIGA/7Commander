@@ -112,13 +112,14 @@ export default function ScrumKanbanPage(){
  }
  async function move(story:Story,stage:string,transitionComment=""){
   if(closed||saving||stage===story.workflow_stage||!transitions[story.workflow_stage]?.includes(stage))return;
-  if(stage==="review"&&!transitionComment.trim()){setTransition({story,stage});return}
+  if(["review","cancelled"].includes(stage)&&!transitionComment.trim()){setTransition({story,stage});return}
   if(!startCard(story.id))return;
   data.setError("");
   data.setStoryStage(story.id,stage);
   try{
    const persisted=await apiPost("/api/scrum/stories",{action:"update",projectId:data.projectId,storyId:story.id,stage,transitionComment}) as {id:string;workflow_stage?:string;actual_end_date?:string|null;updated_at?:string};
    data.patchStory(story.id,{workflow_stage:persisted.workflow_stage??stage,actual_end_date:persisted.actual_end_date??null,updated_at:persisted.updated_at??story.updated_at});
+   if(stage==="cancelled")await data.refresh();
    setTransition(null);setReason("");
    setSelected(old=>old?.id===story.id?{...old,workflow_stage:persisted.workflow_stage??stage}:old);
   }catch(e){
@@ -133,7 +134,7 @@ export default function ScrumKanbanPage(){
   catch(e){data.setError(e instanceof Error?e.message:"Falha ao retornar US ao backlog")}
   finally{setSaving(null)}
  }
- const counts={total:stories.length,done:stories.filter(s=>s.workflow_stage==="closed").length,blocked:stories.filter(s=>s.blocked).length,overdue:stories.filter(s=>s.workflow_stage!=="closed"&&s.due_date&&s.due_date<today()).length};
+ const counts={total:stories.length,done:stories.filter(s=>s.workflow_stage==="closed").length,blocked:stories.filter(s=>s.workflow_stage!=="cancelled"&&s.blocked).length,overdue:stories.filter(s=>!["closed","cancelled"].includes(s.workflow_stage)&&s.due_date&&s.due_date<today()).length};
  return <section className="space-y-3">
       <AgileWorkspaceNav context={data.projects.find(p=>p.id===data.projectId)?.name}/>
   <PageIntro eyebrow="Scrum e Sprints" title="Kanban Scrum" description="Acompanhe User Stories e Tasks em quadros separados. REVIEW exige justificativa e o avanço de Tasks atualiza a US." aside={<div className="flex gap-2"><button className={mode==="stories"?"workspace-button-primary rounded-lg px-3 py-2 text-sm":"workspace-button-secondary rounded-lg px-3 py-2 text-sm"} onClick={()=>setMode("stories")}>User Stories</button><button className={mode==="tasks"?"workspace-button-primary rounded-lg px-3 py-2 text-sm":"workspace-button-secondary rounded-lg px-3 py-2 text-sm"} onClick={()=>setMode("tasks")}>Tasks</button></div>}/>
@@ -150,7 +151,7 @@ export default function ScrumKanbanPage(){
     <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={!showEmpty} onChange={e=>setShowEmpty(!e.target.checked)}/> Ocultar colunas vazias</label></div>
    {data.error&&<p role="alert" className="mt-3 text-sm text-(--danger)">{data.error}</p>}
   </SurfaceCard>
-  {mode==="tasks"?<div className="grid grid-cols-3 gap-2">{[["Tasks",relatedTasks.length],["Em andamento",relatedTasks.filter(t=>t.state==="doing").length],["Concluídas",relatedTasks.filter(t=>t.state==="done").length]].map(([label,n])=><div key={label} className="rounded-lg border border-(--border) bg-(--bg-surface) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="text-xl font-semibold">{n}</p></div>)}</div>:<div className="grid grid-cols-2 gap-2 md:grid-cols-4">{[["US na Sprint",counts.total],["Aprovadas",counts.done],["Bloqueadas",counts.blocked],["Atrasadas",counts.overdue]].map(([label,value])=><div key={label} className="rounded-xl border border-(--border) bg-(--bg-surface) p-2.5"><p className="text-[11px] text-(--text-secondary)">{label}</p><p className="mt-1 text-xl font-semibold">{value}</p></div>)}</div>}
+  {mode==="tasks"?<div className="grid grid-cols-3 gap-2">{[["Tasks",relatedTasks.length],["Em andamento",relatedTasks.filter(t=>t.state==="doing").length],["Concluídas",relatedTasks.filter(t=>t.state==="done").length]].map(([label,n])=><div key={label} className="rounded-lg border border-(--border) bg-(--bg-surface) p-3"><p className="text-xs text-(--text-secondary)">{label}</p><p className="text-xl font-semibold">{n}</p></div>)}</div>:<div className="grid grid-cols-2 gap-2 md:grid-cols-4">{[["US na Sprint",counts.total],["Aprovadas",counts.done],["Canceladas",stories.filter(s=>s.workflow_stage==="cancelled").length],["Bloqueadas",counts.blocked],["Atrasadas",counts.overdue]].map(([label,value])=><div key={label} className="rounded-xl border border-(--border) bg-(--bg-surface) p-2.5"><p className="text-[11px] text-(--text-secondary)">{label}</p><p className="mt-1 text-xl font-semibold">{value}</p></div>)}</div>}
   <SurfaceCard>
    {!sprint?<p className="p-3 text-sm">Selecione uma Sprint.</p>:<>
     {closed&&<p className="mb-2 rounded-lg bg-(--bg-muted) p-2 text-xs">Sprint encerrada: somente leitura.</p>}
@@ -161,7 +162,7 @@ export default function ScrumKanbanPage(){
          <h3 className="text-sm font-semibold">{t.title}</h3><p className="mt-1 text-xs text-(--text-secondary)">US: {stories.find(us=>us.id===t.story_id)?.title||"Não encontrada"}</p>
          <p className="mt-1 text-xs">Responsável: {members.find(m=>m.email===t.responsible)?.name||t.responsible||"Não atribuído"}</p>
          {t.actual_end_date&&<p className="text-xs">Conclusão: {dateBR(t.actual_end_date)}</p>}
-         {!closed&&<select className="workspace-select mt-2 w-full text-xs" aria-label={"Status de "+t.title} disabled={Boolean(saving)||pendingCards.includes(t.id)} value={t.state} onChange={e=>void moveTask(t,e.target.value)}>
+         {!closed&&!stories.some(us=>us.id===t.story_id&&us.workflow_stage==="cancelled")&&<select className="workspace-select mt-2 w-full text-xs" aria-label={"Status de "+t.title} disabled={Boolean(saving)||pendingCards.includes(t.id)} value={t.state} onChange={e=>void moveTask(t,e.target.value)}>
           <option value="todo">TO DO</option><option value="doing">DOING</option><option value="done" disabled={t.state==="todo"}>DONE</option>
          </select>}
        </article>)}</div>
@@ -173,11 +174,11 @@ export default function ScrumKanbanPage(){
        <div className="mt-1 space-y-1.5">{filtered.filter(s=>s.workflow_stage===key).map(s=><article key={s.id} className="rounded-lg border border-(--border) bg-(--bg-surface) p-2">
         <p className="line-clamp-3 text-sm font-medium leading-5" title={s.title}>{s.title}</p>
         <p className="mt-1 truncate text-xs text-(--text-secondary)" title={s.responsible||""}>{s.responsible||"Sem responsável"}</p>
-        <p className="mt-1 text-xs text-(--text-secondary)">{dateBR(s.due_date)} · {s.story_points??"–"} pt</p><div className="mt-2 flex flex-wrap gap-1">{s.workflow_stage!=="closed"&&s.due_date&&s.due_date<today()&&<span className="rounded-full bg-(--danger-soft) px-2 py-1 text-xs text-(--danger)">Atrasada</span>}{!s.responsible&&<span className="rounded-full bg-(--warning-soft) px-2 py-1 text-xs text-(--warning)">Sem atribuição</span>}{s.story_points===null&&<span className="rounded-full bg-(--bg-muted) px-2 py-1 text-xs">Sem estimativa</span>}</div>
+        <p className="mt-1 text-xs text-(--text-secondary)">{dateBR(s.due_date)} · {s.story_points??"–"} pt</p><div className="mt-2 flex flex-wrap gap-1">{!["closed","cancelled"].includes(s.workflow_stage)&&s.due_date&&s.due_date<today()&&<span className="rounded-full bg-(--danger-soft) px-2 py-1 text-xs text-(--danger)">Atrasada</span>}{!s.responsible&&<span className="rounded-full bg-(--warning-soft) px-2 py-1 text-xs text-(--warning)">Sem atribuição</span>}{s.story_points===null&&<span className="rounded-full bg-(--bg-muted) px-2 py-1 text-xs">Sem estimativa</span>}</div>
         {s.blocked&&<span className="text-xs font-semibold text-(--danger)">Bloqueada</span>}
         <div className="cs-record-actions mt-2" role="group" aria-label={"Ações da US "+s.title}>
          <IconActionButton icon="eye" label={"Visualizar "+s.title} tone="neutral" onClick={()=>view(s)}/>
-         <IconActionButton icon="pencil" label={"Editar "+s.title} tone="edit" disabled={closed} onClick={()=>view(s,true)}/>
+         <IconActionButton icon="pencil" label={"Editar "+s.title} tone="edit" disabled={closed||s.workflow_stage==="cancelled"} onClick={()=>view(s,true)}/>
          <IconActionButton icon="message-square" label={"Comentar "+s.title} tone="neutral" onClick={()=>view(s)}/>
         </div>
         {!closed&&transitions[key]?.length>0&&<select aria-label={"Alterar status de "+s.title} className="workspace-select mt-2 w-full text-[11px]" disabled={Boolean(saving)||pendingCards.includes(s.id)} value={key} onChange={e=>{const stage=e.target.value;setTransition({story:s,stage})}}>
@@ -193,7 +194,7 @@ export default function ScrumKanbanPage(){
   <ScrumKairosActions projectId={data.projectId} sprintId={data.sprintId} compact/>
   {selected&&<div className="fixed inset-0 z-50"><button aria-label="Fechar painel" className="absolute inset-0 bg-black/40" onClick={()=>setSelected(null)}/><aside className="relative ml-auto h-dvh w-full max-w-xl overflow-y-auto border-l border-(--border) bg-(--bg-surface) p-5 shadow-2xl" role="dialog" aria-modal="true" aria-label="User Story">
    <div className="flex items-center justify-between border-b border-(--border) pb-3"><h2 className="font-semibold">{editing?"Editar User Story":"Detalhes da User Story"}</h2><button className="workspace-button-secondary px-3 py-2 text-xs" onClick={()=>setSelected(null)}>Fechar</button></div>
-   {editing&&!closed?<div className="mt-4 space-y-3">
+   {editing&&!closed&&currentSelected?.workflow_stage!=="cancelled"?<div className="mt-4 space-y-3">
     <label className="block text-xs">Título<input className="workspace-input mt-1 w-full" value={editForm.title} onChange={e=>setEditForm(f=>({...f,title:e.target.value}))}/></label>
     <label className="block text-xs">Descrição<textarea rows={4} className="workspace-input mt-1 w-full" value={editForm.description} onChange={e=>setEditForm(f=>({...f,description:e.target.value}))}/></label>
     <label className="block text-xs">Critérios de aceite<textarea rows={3} className="workspace-input mt-1 w-full" value={editForm.acceptanceCriteria} onChange={e=>setEditForm(f=>({...f,acceptanceCriteria:e.target.value}))}/></label>
@@ -214,7 +215,7 @@ export default function ScrumKanbanPage(){
     {currentSelected?.workflow_stage==="closed"&&!closed&&<ReopenStory key={currentSelected.id} projectId={data.projectId} storyId={currentSelected.id} disabled={Boolean(saving)} onReopened={async()=>{setSelected(null);await data.refresh()}}/>}
    {currentSelected&&<StoryDailySelection key={currentSelected.id} projectId={data.projectId} storyId={currentSelected.id}/>}
       <button className="workspace-button-primary px-3 py-2 text-xs" disabled={Boolean(saving)||!editForm.title.trim()} onClick={()=>void saveStory()}>Salvar alterações</button>
-   </div>:<div className="mt-4 space-y-2 text-sm"><h3 className="text-base font-semibold">{currentSelected?.title}</h3><section><h4 className="text-xs font-semibold">Descrição</h4><MarkdownContent content={currentSelected?.description||"Sem descrição"}/></section><section><h4 className="text-xs font-semibold">Critérios de aceite</h4><MarkdownContent content={currentSelected?.acceptance_criteria||"Não definidos"}/></section><p>Etapa: {currentSelected?.workflow_stage.toUpperCase()}</p><p>Responsável: {currentSelected?.responsible||"Não atribuído"}</p><p>Entrega prevista: {dateBR(currentSelected?.due_date)}</p><p>Entrega real: {dateBR(currentSelected?.actual_end_date)}</p><p>Story points: {currentSelected?.story_points??"Não estimado"}</p><p>Feature: {features.find(t=>t.id===currentSelected?.feature_id)?.title||"Sem Feature"}</p><p>Prioridade: {currentSelected?.priority}</p><p>Impedimento: {currentSelected?.blocked?currentSelected.blocker_reason||"Ativo":"Não"}</p></div>}
+   </div>:<div className="mt-4 space-y-2 text-sm"><h3 className="text-base font-semibold">{currentSelected?.title}</h3><section><h4 className="text-xs font-semibold">Descrição</h4><MarkdownContent content={currentSelected?.description||"Sem descrição"}/></section><section><h4 className="text-xs font-semibold">Critérios de aceite</h4><MarkdownContent content={currentSelected?.acceptance_criteria||"Não definidos"}/></section><p>Etapa: {currentSelected?.workflow_stage.toUpperCase()}</p>{currentSelected?.workflow_stage==="cancelled"&&<section><strong>Motivo do cancelamento</strong><p className="whitespace-pre-wrap">{currentSelected.cancellation_reason}</p><p>{currentSelected.cancelled_by} · {dateBR(currentSelected.cancelled_at)}</p></section>}<p>Responsável: {currentSelected?.responsible||"Não atribuído"}</p><p>Entrega prevista: {dateBR(currentSelected?.due_date)}</p><p>Entrega real: {dateBR(currentSelected?.actual_end_date)}</p><p>Story points: {currentSelected?.story_points??"Não estimado"}</p><p>Feature: {features.find(t=>t.id===currentSelected?.feature_id)?.title||"Sem Feature"}</p><p>Prioridade: {currentSelected?.priority}</p><p>Impedimento: {currentSelected?.blocked?currentSelected.blocker_reason||"Ativo":"Não"}</p></div>}
    <section className="mt-5 border-t border-(--border) pt-3">
      <h3 className="text-sm font-semibold">Tasks vinculadas à US</h3>
      <p className="mt-1 text-xs text-(--text-secondary)">{tasks.filter(t=>t.story_id===selected.id&&t.state==="done").length} de {tasks.filter(t=>t.story_id===selected.id).length} concluídas</p>
@@ -229,9 +230,9 @@ export default function ScrumKanbanPage(){
    {!closed&&<div className="mt-5 flex gap-2 border-t border-(--border) pt-3"><IconActionButton icon={editing?"eye":"pencil"} tone={editing?"neutral":"edit"} label={editing?"Visualizar US":"Editar US"} onClick={()=>setEditing(!editing)}/><button className="workspace-button-secondary px-3 py-2 text-xs" disabled={Boolean(saving)} onClick={()=>void returnBacklog(currentSelected||selected)}>Retornar ao backlog</button></div>}
   </aside></div>}
   {transition&&<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"><div className="w-full max-w-md rounded-xl bg-(--bg-surface) p-5 shadow-xl" role="dialog" aria-modal="true" aria-label="Registrar mudança de status">
-   <h2 className="font-semibold">Mover para {transition.stage.toUpperCase()}</h2><p className="mt-2 text-xs text-(--text-secondary)">{transition.stage==="review"?"A justificativa é obrigatória para solicitar REVIEW.":"Comentário opcional para registrar a decisão."} O registro será preservado no histórico e o responsável será notificado.</p>
+   <h2 className="font-semibold">Mover para {transition.stage.toUpperCase()}</h2><p className="mt-2 text-xs text-(--text-secondary)">{["review","cancelled"].includes(transition.stage)?"A justificativa é obrigatória.":"Comentário opcional para registrar a decisão."} O registro será preservado no histórico e o responsável será notificado.</p>
    <textarea className="workspace-input mt-3 w-full" rows={4} value={reason} onChange={e=>setReason(e.target.value)} placeholder="O que precisa ser revisado?"/>
-   <div className="mt-3 flex justify-end gap-2"><button className="workspace-button-secondary px-3 py-2 text-xs" onClick={()=>{setTransition(null);setReason("")}}>Cancelar</button><button className="workspace-button-primary px-3 py-2 text-xs" disabled={(transition.stage==="review"&&!reason.trim())||Boolean(saving)||pendingCards.includes(transition.story.id)} onClick={()=>void move(transition.story,transition.stage,reason)}>Confirmar status <ScrumIcon kind="chevron" size={12} className="inline"/></button></div>
+   <div className="mt-3 flex justify-end gap-2"><button className="workspace-button-secondary px-3 py-2 text-xs" onClick={()=>{setTransition(null);setReason("")}}>Cancelar</button><button className="workspace-button-primary px-3 py-2 text-xs" disabled={(["review","cancelled"].includes(transition.stage)&&!reason.trim())||Boolean(saving)||pendingCards.includes(transition.story.id)} onClick={()=>void move(transition.story,transition.stage,reason)}>Confirmar status <ScrumIcon kind="chevron" size={12} className="inline"/></button></div>
   </div></div>}
  </section>;
 }

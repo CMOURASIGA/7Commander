@@ -1,5 +1,5 @@
 /** Shared, deterministic timeline for internal report exports. Dates are calendar days. */
-type TimelineSprint={id:string;name:string;status:string;start_date:string;end_date:string;fullStories?:number;fullClosed?:number;fullStarted?:boolean;fullCompletedLate?:boolean};
+type TimelineSprint={id:string;name:string;status:string;start_date:string;end_date:string;fullStories?:number;fullClosed?:number;fullCancelled?:number;fullStarted?:boolean;fullCompletedLate?:boolean};
 type TimelineStory={sprint_id:string|null;title:string;workflow_stage:string;due_date?:string|null;start_date?:string|null;actual_end_date?:string|null;blocked?:boolean};
 const escape=(v:unknown)=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||c));
 const day=(v?:string|null)=>{const s=v?.slice(0,10)||"";return /^\d{4}-\d{2}-\d{2}$/.test(s)?Date.parse(s+"T00:00:00Z")/86400000:NaN;};
@@ -9,11 +9,12 @@ export type TimelineCard={id:string;title:string;status:string;dueDate?:string|n
 export function sprintReportState(s:TimelineSprint,stories:TimelineStory[],reference:string,compact=false){
  const items=stories.filter(x=>x.sprint_id===s.id),done=items.filter(x=>x.workflow_stage==="closed").length,b=day(s.end_date),now=day(reference);
   const fullTotal=s.fullStories??(!compact?items.length:undefined),fullDone=s.fullClosed??(!compact?done:undefined);
+  const cancelled=s.fullCancelled??items.filter(x=>x.workflow_stage==="cancelled").length;
   const complete=s.status==="closed"||(fullTotal!==undefined&&fullTotal>0&&fullDone===fullTotal);
   const deliveredLate=s.fullCompletedLate??items.some(x=>x.workflow_stage==="closed"&&Number.isFinite(day(x.actual_end_date))&&day(x.actual_end_date)>b);
   const started=s.status==="active"||(fullDone??0)>0||(s.fullStarted??items.some(x=>["active","resolved","review","rework","rejected","closed"].includes(x.workflow_stage)));
   const progress=fullTotal!==undefined&&fullDone!==undefined&&fullTotal>0?Math.round(fullDone/fullTotal*100):null;
-  const state=complete?(fullTotal!==undefined&&fullDone!==undefined&&fullDone<fullTotal?"Encerrada com pendências":deliveredLate?"Concluída com atraso":"Concluída"):b<now?"Prazo vencido":started?"Em execução":"Planejada";
+  const state=complete?(fullTotal!==undefined&&fullDone!==undefined&&fullDone+cancelled<fullTotal?"Encerrada com pendências":cancelled>0?"Encerrada com cancelamentos":deliveredLate?"Concluída com atraso":"Concluída"):b<now?"Prazo vencido":started?"Em execução":"Planejada";
   const color=complete?"178c72":b<now?"b94a48":started?"ce861a":"5385bb";
  return {state,color:"#"+color,progress};
 }
@@ -36,7 +37,7 @@ export function projectTimelineHtml(sprints:TimelineSprint[],stories:TimelineSto
   const count=(s.fullClosed??done)+"/"+(s.fullStories??items.length);
   const left=pct((a-first)/span*100),width=pct((b-a+1)/span*100);
   if(compact){const name=s.name.split("|")[0].trim();return '<div class="timeline-row timeline-compact-row" data-left="'+left+'" data-width="'+width+'" data-color="'+color+'" data-marker="'+(marker??"")+'" style="display:grid;grid-template-columns: minmax(75px,18%) minmax(0,1fr);align-items:center;gap:8px;margin:5px 0;break-inside:avoid"><div><p class="timeline-label" title="'+escape(s.name)+'" style="margin:0;font-size:11px;font-weight:bold">'+escape(name)+'</p><p class="timeline-note" style="margin:0;font-size:9px">'+fmt(a).slice(0,5)+'–'+fmt(b).slice(0,5)+' · '+displayState+' · '+count+'</p></div><div role="img" aria-label="'+escape(displayState)+'" title="'+escape(s.name+" · "+displayState)+'" style="position:relative;height:15px;background:#edf2f6;border-radius:3px"><span style="position:absolute;left:'+left+'%;width:'+width+'%;height:100%;background:#'+color+';border-radius:3px"></span>'+(marker===null?"":'<span style="position:absolute;left:'+marker+'%;height:100%;border-left:2px solid #173a59"></span>')+'</div></div>';}
-  const details=items.map(x=>'<li>'+escape(x.title)+' · '+(x.blocked?"Impedida · ":"")+escape(({closed:"Concluída",active:"Em execução",new:"Nova",ready:"Pronta",resolved:"Em validação",review:"Em revisão",rework:"Retrabalho",rejected:"Rejeitada"} as Record<string,string>)[x.workflow_stage]||x.workflow_stage)+' · Prazo: '+fmt(day(x.due_date))+(x.actual_end_date?' · Conclusão real: '+fmt(day(x.actual_end_date)):"")+'</li>').join("");
+  const details=items.map(x=>'<li>'+escape(x.title)+' · '+(x.blocked?"Impedida · ":"")+escape(({closed:"Concluída",active:"Em execução",new:"Nova",ready:"Pronta",resolved:"Em validação",review:"Em revisão",rework:"Retrabalho",rejected:"Rejeitada",cancelled:"Cancelada"} as Record<string,string>)[x.workflow_stage]||x.workflow_stage)+' · Prazo: '+fmt(day(x.due_date))+(x.actual_end_date?' · Conclusão real: '+fmt(day(x.actual_end_date)):"")+'</li>').join("");
   return '<div class="timeline-row" data-left="'+left+'" data-width="'+width+'" data-color="'+color+'" data-marker="'+(marker??"")+'" style="margin:12px 0;break-inside:avoid"><p class="timeline-label" style="margin:0;font-weight:bold">'+escape(s.name)+'</p><p class="timeline-note" style="margin:3px 0;font-size:11px">'+fmt(a)+' a '+fmt(b)+' · '+displayState+' · US '+count+'</p><div style="position:relative;height:15px;background:#e4ebf1;border-radius:4px;overflow:hidden"><span style="position:absolute;left:'+left+'%;width:'+width+'%;height:100%;background:#'+color+'"></span>'+(marker===null?"":'<span style="position:absolute;left:'+marker+'%;height:100%;border-left:2px solid #173a59"></span>')+'</div></div>'+(details?'<details class="timeline-activities"><summary>Atividades da sprint ('+items.length+')</summary><ul>'+details+'</ul></details>':"");
  }).join("");
  const live=plan.goLiveActual||plan.goLiveRevised||plan.goLivePlanned; const liveDay=day(live);

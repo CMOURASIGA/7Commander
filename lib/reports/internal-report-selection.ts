@@ -36,13 +36,13 @@ export function applyInternalReportSelection(report:ReportData,selection:Interna
   const sprints=report.scrum.sprints.filter(x=>selectionAllows(selection.sprints,x.id)).map(sp=>{
     const linked=stories.filter(st=>st.sprint_id===sp.id);
     const completed=linked.filter(st=>st.workflow_stage==="closed");
-    const delivered=linked.filter(st=>Boolean(st.actual_end_date));
+    const delivered=linked.filter(st=>st.workflow_stage!=="cancelled"&&Boolean(st.actual_end_date));
     return {...sp,
-      stories:linked.length,closed:completed.length,
+      stories:linked.length,closed:completed.length,cancelled:linked.filter(st=>st.workflow_stage==="cancelled").length,
       resolved:linked.filter(st=>st.workflow_stage==="resolved").length,
       active:linked.filter(st=>st.workflow_stage==="active").length,
-      blocked:linked.filter(st=>st.blocked).length,
-      overdue:linked.filter(st=>st.workflow_stage!=="closed"&&st.due_date&&st.due_date<now).length,
+      blocked:linked.filter(st=>st.workflow_stage!=="cancelled"&&st.blocked).length,
+      overdue:linked.filter(st=>!["closed","cancelled"].includes(st.workflow_stage)&&st.due_date&&st.due_date<now).length,
       points_planned:linked.reduce((n,st)=>n+Number(st.story_points||0),0),
       points_done:completed.reduce((n,st)=>n+Number(st.story_points||0),0),
       delivery_planned:linked.filter(st=>Boolean(st.due_date)).length,
