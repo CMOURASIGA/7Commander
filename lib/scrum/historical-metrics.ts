@@ -25,7 +25,7 @@ export function historicalMetrics(events:AuditEvent[],complete:boolean,sprintId:
    const date=new Date(Date.parse(start)+i*86400000).toISOString().slice(0,10);
    const latest=new Map<string,AuditEvent>();
    for(const e of all){if(e.created_at.slice(0,10)<=date&&ids.has(e.story_id))latest.set(e.story_id,e)}
-   points.push({date,remaining:Array.from(latest.values()).filter(e=>e.to_sprint===sprintId&&e.to_stage!=="closed").length});
+   points.push({date,remaining:Array.from(latest.values()).filter(e=>e.to_sprint===sprintId&&!["closed","cancelled"].includes(e.to_stage||"")).length});
   }
  }
  return {lead:avg(durations.lead),cycle:avg(durations.cycle),leadSamples:durations.lead.length,cycleSamples:durations.cycle.length,rejected,reviews:reviews.length,rejectionRate:reviews.length?rejected/reviews.length:null,points};
