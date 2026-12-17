@@ -21,7 +21,7 @@ test("fluxos scrum, daily e atividades compartilham navegação, sem trocar endp
     "app/scrum/kanban/page.tsx","components/daily/daily-client.tsx",
     "app/activities/page.tsx"
   ]) expect(source(file)).toContain("<AgileWorkspaceNav");
-  expect(source("app/scrum/kanban/page.tsx")).toContain('transition.stage==="review"');
+  expect(source("app/scrum/kanban/page.tsx")).toContain('["review","cancelled"].includes(transition.stage)');
 });
 
 test("governança conserva as duas centrais com finalidade distinta",()=>{
